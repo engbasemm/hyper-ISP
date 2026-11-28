@@ -109,6 +109,11 @@ def main():
         name, p = make_config(m, int(b), g.epochs)
         if os.path.exists(os.path.join(OUT, name, "DONE")):
             log(f"{name}: already done"); continue
+        claim = os.path.join(OUT, name, "CLAIMED")                 # parallel launchers: one run is trained by one launcher only
+        try:
+            fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.write(fd, str(os.getpid()).encode()); os.close(fd)
+        except FileExistsError:
+            log(f"{name}: claimed by another launcher, skipped"); continue
         if protocol.run(name, p, log) == 0:
             open(os.path.join(OUT, name, "DONE"), "w").write(json.dumps({"method": m, "bits": int(b), "epochs": g.epochs}))
         collect()
