@@ -75,11 +75,14 @@ LOCK = os.path.join(HERE, ".gpu_job.lock")
 def run(name, cfg_path, log):
     import fcntl
     lockf = open(LOCK, "w")
-    try:
-        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        log(f"{name}: another training job holds the machine lock; waiting")
-        fcntl.flock(lockf, fcntl.LOCK_EX)                                  # one job at a time, machine-wide
+    if os.environ.get("PROTOCOL_PARALLEL_TEST") == "1":                    # author-approved, measured parallel test only
+        log(f"{name}: PARALLEL TEST: machine lock bypassed for this launcher")
+    else:
+        try:
+            fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log(f"{name}: another training job holds the machine lock; waiting")
+            fcntl.flock(lockf, fcntl.LOCK_EX)                              # one job at a time, machine-wide
     try:
         while True:                                                         # start only when cool
             g, c = temps()
@@ -108,7 +111,8 @@ def run(name, cfg_path, log):
         log(f"{name}: finished, exit {p.returncode}")
         return p.returncode
     finally:
-        fcntl.flock(lockf, fcntl.LOCK_UN)
+        if os.environ.get("PROTOCOL_PARALLEL_TEST") != "1":
+            fcntl.flock(lockf, fcntl.LOCK_UN)
         lockf.close()
 
 
