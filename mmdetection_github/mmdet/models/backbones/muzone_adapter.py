@@ -13,6 +13,7 @@ ablation ladder and each flag adds one component:
     quant_bits  quantise the companded signal to b bits (straight-through gradient): the b-bit signal is what a sensor would
                 transmit, so the rate is exactly b bits per pixel (+ the per-image predicted mu when the predictor is on: one
                 scalar of side information per image)
+    identity    True: no front end at all (the direct-RAW baseline), same code path
     mulaw       False removes stage 1 (with quant_bits: the uniform-quantisation baseline on linear RAW)
 
 With every flag False the forward pass is numerically the v1 forward pass (tested in paper_tools/test_muzone.py).
@@ -33,13 +34,13 @@ GAIN_INIT = (1.5, 1.1, 1.1, 0.8)                                    # v1 initial
 class MuZoneAdapter(nn.Module):
 
     def __init__(self, bit_depth=14, colour=False, predictor=False, local=False, learned_dn=False,
-                 quant_bits=None, mulaw=True, thumb=64, grid=8, width=(16, 32, 32), tau=0.05):
+                 quant_bits=None, mulaw=True, identity=False, thumb=64, grid=8, width=(16, 32, 32), tau=0.05):
         super().__init__()
         assert not local or predictor, "local zone gains need the predictor"
         self.max_value = float(2 ** bit_depth - 1)
         self.colour, self.predictor, self.local = colour, predictor, local
         self.thumb, self.grid, self.tau = thumb, grid, tau
-        self.quant_bits, self.mulaw = quant_bits, mulaw
+        self.quant_bits, self.mulaw, self.identity = quant_bits, mulaw, identity
         k = len(ZONES)
 
         # v1 parameters (same initial values and constraints as HyperISPAdapter)
@@ -80,6 +81,8 @@ class MuZoneAdapter(nn.Module):
         if self.max_value > 1.0 and x.max() > 1.0:
             x = x / self.max_value
         x = torch.clamp(x, 0.0, 1.0)
+        if self.identity:                                                 # direct-RAW baseline: no front end
+            return [x]
         b = x.shape[0]
         k = len(ZONES)
 
