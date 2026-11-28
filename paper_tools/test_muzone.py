@@ -51,3 +51,29 @@ q(x.clone())[0].mean().backward()
 assert q.rho.grad is not None and q.rho.grad.abs().item() > 0, "no gradient through quantiser"
 u = MuZoneAdapter(bit_depth=14, quant_bits=6, mulaw=False)(x.clone())[0]
 print("OK quantisation (STE gradient to rho:", f"{q.rho.grad.item():.3e})")
+
+# ---- review N1: in quantised mode nothing below the link may reach the output (no full-precision side information)
+torch.manual_seed(1)
+full_q = MuZoneAdapter(bit_depth=14, colour=True, predictor=True, local=True, learned_dn=True, quant_bits=4).eval()
+with torch.no_grad():
+    for p in full_q.parameters():
+        if p.requires_grad: p.add_(0.05 * torch.randn_like(p))         # non-trivial heads, so a leak would show
+    xin = torch.rand(1, 3, 96, 128)                                     # already in [0, 1]
+    mu = torch.exp(full_q.rho.clamp(-3, 6)); lv = 15.0
+    code = torch.round(torch.log1p(mu * xin) / torch.log1p(mu) * lv)    # the 4-bit code each pixel sends
+    # a different input that sends the SAME codes: move every pixel inside its own quantisation cell
+    lo = (torch.expm1((code - 0.49) / lv * torch.log1p(mu)) / mu).clamp(0, 1)
+    hi = (torch.expm1((code + 0.49) / lv * torch.log1p(mu)) / mu).clamp(0, 1)
+    xin2 = lo + (hi - lo) * torch.rand_like(xin)
+    same = (torch.round(torch.log1p(mu * xin2) / torch.log1p(mu) * lv) == code).all().item()
+    d = (full_q(xin)[0] - full_q(xin2)[0]).abs().max().item()
+print(f"N1: inputs with identical 4-bit codes ({same}) -> max output difference {d:.2e}")
+assert same and d < 1e-6, "information below the quantisation step reaches the output"
+core_q = MuZoneAdapter(bit_depth=14, quant_bits=4).eval()
+fresh = MuZoneAdapter(bit_depth=14, colour=True, predictor=True, local=True, learned_dn=True, quant_bits=4).eval()
+with torch.no_grad():
+    print(f"N1: full model == core at init in quantised mode: max diff {(fresh(xin)[0] - core_q(xin)[0]).abs().max().item():.2e}")
+    assert (fresh(xin)[0] - core_q(xin)[0]).abs().max().item() < 1e-6
+g = MuZoneAdapter(bit_depth=14, quant_bits=4, predictor=True)
+g(xin)[0].mean().backward(); assert g.rho.grad.abs().item() > 0
+print("OK N1 (rho gradient via STE:", f"{g.rho.grad.item():.3e})")

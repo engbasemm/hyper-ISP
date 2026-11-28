@@ -10,9 +10,10 @@ ablation ladder and each flag adds one component:
     local       the predictor also outputs an 8x8 grid of per-zone log-gain residuals, upsampled bilinearly (spatially varying
                 zone gains for high dynamic range scenes); requires predictor
     learned_dn  the 3x3 smoothing kernel becomes trainable (initialised to the box filter of v1)
-    quant_bits  quantise the companded signal to b bits (straight-through gradient): the b-bit signal is what a sensor would
-                transmit, so the rate is exactly b bits per pixel (+ the per-image predicted mu when the predictor is on: one
-                scalar of side information per image)
+    quant_bits  quantise the companded signal to b bits (straight-through gradient). The model is then split at the link:
+                the sensor side is only the mu-law with the global mu (a fixed sensor setting) and the quantiser; everything
+                else runs after the link, and the predictor reads the quantised signal x_hat. The rate is exactly b bits per
+                pixel with no per-image side information (review N1, 28 Nov 2026).
     identity    True: no front end at all (the direct-RAW baseline), same code path
     mulaw       False removes stage 1 (with quant_bits: the uniform-quantisation baseline on linear RAW)
 
@@ -77,6 +78,38 @@ class MuZoneAdapter(nn.Module):
         total = sum(m) + 1e-7
         return [mi / total for mi in m]
 
+    def _forward_link(self, x, b, k, rho, log_gain, beta, eta):
+        """Quantised mode: sensor side = mu-law (global mu) + b-bit quantiser; receiver side = everything else on x_hat."""
+        if self.mulaw:
+            mu = torch.exp(torch.clamp(rho, -3.0, 6.0)).view(b, 1, 1, 1)
+            x = torch.log1p(mu * x) / torch.log1p(mu)
+        levels = float(2 ** self.quant_bits - 1)
+        x = x + (torch.round(x * levels) / levels - x).detach()             # ---- the link: exactly b bits per pixel ----
+        local = None
+        if self.predictor:                                                   # receiver side: predictor reads x_hat
+            f = self.enc(F.adaptive_avg_pool2d(x, self.thumb))
+            d = self.head_global(f.mean(dim=(2, 3)))
+            log_gain = log_gain + d[:, 1:1 + k]                              # rho and the illumination gains are sensor-side:
+            beta = beta + d[:, 1 + k]                                        # their outputs (d[:, 0], d[:, 3+k:]) are unused
+            eta = eta + d[:, 2 + k]
+            if self.local:
+                local = F.interpolate(self.head_local(f), size=x.shape[-2:], mode="bilinear", align_corners=False)
+        if self.colour:                                                      # receiver-side 3x3 mixing of the companded signal
+            m = torch.eye(3, device=x.device, dtype=x.dtype) + self.colour_delta
+            x = torch.clamp(torch.einsum("ij,bjhw->bihw", m, x), 0.0, 1.0)
+        out = 0.0
+        for i, mi in enumerate(self._masks(x)):
+            lg = log_gain[:, i].view(b, 1, 1, 1)
+            if local is not None:
+                lg = lg + local[:, i:i + 1]
+            out = out + x * torch.clamp(torch.exp(lg), 0.5, 3.0) * mi
+        x = torch.clamp(out, 0.0, 1.0)
+        mean = x.mean(dim=(2, 3), keepdim=True)
+        x = torch.clamp((x - mean) * torch.clamp(beta, 0.8, 2.0).view(b, 1, 1, 1) + mean, 0.0, 1.0)
+        lam = torch.clamp(torch.sigmoid(eta), 0.0, 0.8).view(b, 1, 1, 1)
+        x = x + (self.blur(x) - x) * lam
+        return torch.clamp(x, 0.0, 1.0)
+
     def forward(self, x):
         if self.max_value > 1.0 and x.max() > 1.0:
             x = x / self.max_value
@@ -91,6 +124,9 @@ class MuZoneAdapter(nn.Module):
         beta = self.beta.expand(b)
         eta = self.eta.expand(b)
         local = None
+
+        if self.quant_bits:
+            return [self._forward_link(x, b, k, rho, log_gain, beta, eta)]
 
         if self.predictor:
             t = F.adaptive_avg_pool2d(x, self.thumb)
@@ -115,10 +151,6 @@ class MuZoneAdapter(nn.Module):
             mu = torch.exp(torch.clamp(rho, -3.0, 6.0)).view(b, 1, 1, 1)
             x = torch.log1p(mu * x) / torch.log1p(mu)
 
-        # optional: b-bit quantisation of the companded signal (straight-through estimator)
-        if self.quant_bits:
-            levels = float(2 ** self.quant_bits - 1)
-            x = x + (torch.round(x * levels) / levels - x).detach()
 
         # stage 2: (spatially varying) zone gains
         out = 0.0
