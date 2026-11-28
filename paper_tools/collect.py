@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 NAME = re.compile(r"^(?P<method>.+)_(?P<detector>retinanet|sparse_rcnn)_s(?P<seed>\d+)_e(?P<epochs>\d+)$")
 # runs_main (preeval.py --split test): <method>_<bits>bit[_q<b>]_test_s<seed>_e<epochs>; detector RetinaNet-R50
-NAME_MAIN = re.compile(r"^(?P<method>.+?)_(?P<bits>\d+)bit(?:_q(?P<q>\d+))?_test_s(?P<seed>\d+)_e(?P<epochs>\d+)$")
+NAME_MAIN = re.compile(r"^(?P<method>.+?)_(?P<bits>\d+)bit(?:_q(?P<q>\d+))?_test_s(?P<seed>\d+)_e(?P<epochs>\d+)d?$")
 VAL = re.compile(r"Epoch\(val\) \[(\d+)\].*?pascal_voc/mAP: ([0-9.]+)")
 
 

@@ -49,7 +49,7 @@ def make_split(k=5, fold=0, seed=0):
     return tr, va
 
 
-def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50"):
+def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"])
     base_bb = cfg.model.backbone
@@ -102,10 +102,14 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         cfg[dl].num_workers, cfg[dl].persistent_workers = 2, True
     cfg.train_dataloader.num_workers, cfg.train_dataloader.persistent_workers = 2, True
     cfg.train_cfg.max_epochs, cfg.train_cfg.val_interval = epochs, 1
+    if lr_decay:                                                              # review M3: step decay x0.1 at 2/3 and 11/12
+        ms = [round(epochs * 2 / 3), round(epochs * 11 / 12)]               # of the schedule (12 epochs: 8 and 11)
+        cfg.param_scheduler = [s_ for s_ in cfg.param_scheduler if s_["type"] == "LinearLR"] + \
+                              [dict(type="MultiStepLR", by_epoch=True, begin=0, end=epochs, milestones=ms, gamma=0.1)]
     cfg.randomness = dict(seed=seed, deterministic=False)
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
     tag = "test" if split == "test" else "f0"
-    name = f"{method}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}_{tag}_s{seed}_e{epochs}"
+    name = f"{method}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
     p = os.path.join(cfg.work_dir, "config.py")
@@ -139,6 +143,7 @@ def main():
     ap.add_argument("--seeds", nargs="+", type=int, default=[0])
     ap.add_argument("--split", choices=["fold0", "test"], default="fold0")
     ap.add_argument("--backbone", choices=["r50", "swin_t"], default="r50")
+    ap.add_argument("--lr-decay", action="store_true", help="step decay x0.1 at 2/3 and 11/12 of the schedule (review M3)")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
     if g.collect:
@@ -155,7 +160,7 @@ def main():
         parts = r.split(":")
         m, b = parts[0], int(parts[1])
         qb = int(parts[2][1:]) if len(parts) > 2 else None
-        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone)
+        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay)
         OUT_ = out
         if os.path.exists(os.path.join(OUT_, name, "DONE")):
             log(f"{name}: already done"); continue
