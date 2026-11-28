@@ -35,7 +35,8 @@ GAIN_INIT = (1.5, 1.1, 1.1, 0.8)                                    # v1 initial
 class MuZoneAdapter(nn.Module):
 
     def __init__(self, bit_depth=14, colour=False, predictor=False, local=False, learned_dn=False,
-                 quant_bits=None, mulaw=True, identity=False, thumb=64, grid=8, width=(16, 32, 32), tau=0.05):
+                 quant_bits=None, mulaw=True, identity=False, thumb=64, grid=8, width=(16, 32, 32), tau=0.05,
+                 init_rho=1.3, init_gain=GAIN_INIT, init_beta=1.2, init_eta=0.3):
         super().__init__()
         assert not local or predictor, "local zone gains need the predictor"
         self.max_value = float(2 ** bit_depth - 1)
@@ -45,10 +46,11 @@ class MuZoneAdapter(nn.Module):
         k = len(ZONES)
 
         # v1 parameters (same initial values and constraints as HyperISPAdapter)
-        self.rho = nn.Parameter(torch.tensor([1.3]))                   # mu = exp(rho)
-        self.gain = nn.Parameter(torch.tensor(GAIN_INIT))               # clipped to [0.5, 3]
-        self.beta = nn.Parameter(torch.tensor([1.2]))                   # clipped to [0.8, 2]
-        self.eta = nn.Parameter(torch.tensor([0.3]))                    # lambda = min(sigmoid(eta), 0.8)
+        # starting values (defaults = the first implementation; paper_tools/tune_init.py chooses them on a validation fold)
+        self.rho = nn.Parameter(torch.tensor([float(init_rho)]))        # mu = exp(rho)
+        self.gain = nn.Parameter(torch.tensor([float(g) for g in init_gain]))   # clipped to [0.5, 3]
+        self.beta = nn.Parameter(torch.tensor([float(init_beta)]))      # clipped to [0.8, 2]
+        self.eta = nn.Parameter(torch.tensor([float(init_eta)]))        # lambda = min(sigmoid(eta), 0.8)
         self.blur = nn.Conv2d(3, 3, 3, padding=1, groups=3, bias=False)
         nn.init.constant_(self.blur.weight, 1.0 / 9.0)
         self.blur.weight.requires_grad = learned_dn
