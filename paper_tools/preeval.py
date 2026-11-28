@@ -29,6 +29,12 @@ SPLITS = os.path.join(HERE, "splits")
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 LOD_TRAIN = os.path.join(HERE, "..", "data", "LOD_BMVC2021", "trainval", "train.txt")
 MUZONE_FULL = dict(colour=True, predictor=True, local=True, learned_dn=True)
+# Swin-T (ImageNet-1k, official release) for the comparison with Dr. RAW; MMDetection's standard Swin-T RetinaNet recipe
+SWIN_T = dict(type="SwinTransformer", embed_dims=96, depths=[2, 2, 6, 2], num_heads=[3, 6, 12, 24], window_size=7, mlp_ratio=4,
+              qkv_bias=True, qk_scale=None, drop_rate=0.0, attn_drop_rate=0.0, drop_path_rate=0.2, patch_norm=True,
+              out_indices=(1, 2, 3), with_cp=False, convert_weights=True,
+              init_cfg=dict(type="Pretrained", checkpoint="https://github.com/SwinTransformer/storage/releases/download/v1.0.0/"
+                                                              "swin_tiny_patch4_window7_224.pth"))
 
 
 def make_split(k=5, fold=0, seed=0):
@@ -43,7 +49,7 @@ def make_split(k=5, fold=0, seed=0):
     return tr, va
 
 
-def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None):
+def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50"):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"])
     base_bb = cfg.model.backbone
@@ -60,6 +66,18 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None):
         cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_adapter"], allow_failed_imports=False)
     elif method != "hyper_isp":
         raise ValueError(method)
+    if backbone == "swin_t":                                                  # same detector; Swin-T backbone, its standard optimiser
+        assert method in ("direct", "muzone", "muzone_s"), "RAW-Adapter's model-level adapters are ResNet-specific"
+        ad = cfg.model.backbone.get("adapter", {})
+        cfg.model.backbone = dict(type="MuZoneBackbone", backbone=SWIN_T, adapter=ad)
+        cfg.model.neck.in_channels = [192, 384, 768]
+        cfg.model.neck.start_level = 0
+        cfg.optim_wrapper = dict(type="OptimWrapper",
+                                 optimizer=dict(type="AdamW", lr=1e-4, betas=(0.9, 0.999), weight_decay=0.05),
+                                 paramwise_cfg=dict(custom_keys={"absolute_pos_embed": dict(decay_mult=0.0),
+                                                                 "relative_position_bias_table": dict(decay_mult=0.0),
+                                                                 "norm": dict(decay_mult=0.0)}),
+                                 clip_grad=dict(max_norm=35, norm_type=2))
     if bits == 16:
         load = dict(type="LoadImageFromFile", color_type="unchanged", imdecode_backend="cv2", to_float32=True)
         cfg.model.data_preprocessor.std = [65535.0] * 3
@@ -87,7 +105,7 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None):
     cfg.randomness = dict(seed=seed, deterministic=False)
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
     tag = "test" if split == "test" else "f0"
-    name = f"{method}_{bits}bit{f'_q{qbits}' if qbits else ''}_{tag}_s{seed}_e{epochs}"
+    name = f"{method}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}_{tag}_s{seed}_e{epochs}"
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
     p = os.path.join(cfg.work_dir, "config.py")
@@ -120,6 +138,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--seeds", nargs="+", type=int, default=[0])
     ap.add_argument("--split", choices=["fold0", "test"], default="fold0")
+    ap.add_argument("--backbone", choices=["r50", "swin_t"], default="r50")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
     if g.collect:
@@ -136,7 +155,7 @@ def main():
         parts = r.split(":")
         m, b = parts[0], int(parts[1])
         qb = int(parts[2][1:]) if len(parts) > 2 else None
-        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb)
+        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone)
         OUT_ = out
         if os.path.exists(os.path.join(OUT_, name, "DONE")):
             log(f"{name}: already done"); continue
