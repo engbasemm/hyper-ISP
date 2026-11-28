@@ -144,6 +144,7 @@ def main():
     ap.add_argument("--split", choices=["fold0", "test"], default="fold0")
     ap.add_argument("--backbone", choices=["r50", "swin_t"], default="r50")
     ap.add_argument("--lr-decay", action="store_true", help="step decay x0.1 at 2/3 and 11/12 of the schedule (review M3)")
+    ap.add_argument("--init-json", default=None, help="muZone starting values chosen by tune_init.py (chosen_init.json)")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
     if g.collect:
@@ -161,6 +162,15 @@ def main():
         m, b = parts[0], int(parts[1])
         qb = int(parts[2][1:]) if len(parts) > 2 else None
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay)
+        if g.init_json and m in ("muzone", "muzone_s"):                        # starting values chosen on a training fold
+            from mmengine.config import Config
+            init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}
+            c = Config.fromfile(p)
+            if "backbone" in c.model.backbone:                                   # Swin wrapper
+                c.model.backbone.adapter = dict(c.model.backbone.adapter, **init)
+            else:
+                c.model.backbone.adapter = dict(c.model.backbone.adapter, **init)
+            c.dump(p)
         OUT_ = out
         if os.path.exists(os.path.join(OUT_, name, "DONE")):
             log(f"{name}: already done"); continue
