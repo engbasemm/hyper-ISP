@@ -20,11 +20,14 @@ from .trident_resnet import TridentResNet
 from .RAW_resnet import RAW_ResNet
 from .hyper_isp_adapter import HyperISPAdapter
 from .hyper_isp_resnet import HyperISPResNet
+from .reconstruction_decoder import ReconstructionDecoder
+from .jicp_loss import JICPLoss
+from .jicp_hyper_isp_resnet import JICPHyperISPResNet
 
 __all__ = [
     'RegNet', 'ResNet', 'ResNetV1d', 'ResNeXt', 'SSDVGG', 'HRNet',
     'MobileNetV2', 'Res2Net', 'HourglassNet', 'DetectoRS_ResNet',
     'DetectoRS_ResNeXt', 'Darknet', 'ResNeSt', 'TridentResNet', 'CSPDarknet',
     'SwinTransformer', 'PyramidVisionTransformer',
-    'PyramidVisionTransformerV2', 'EfficientNet', 'CSPNeXt', 'RAW_ResNet' , 'HyperISPAdapter' , 'HyperISPResNet'
+    'PyramidVisionTransformerV2', 'EfficientNet', 'CSPNeXt', 'RAW_ResNet' , 'HyperISPAdapter' , 'HyperISPResNet', 'JICPHyperISPResNet', 'ReconstructionDecoder', 'JICPLoss'
 ]
