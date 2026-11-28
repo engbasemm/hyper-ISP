@@ -61,30 +61,55 @@ def make_config(method, detector, seed, epochs):
     return name, p
 
 
+# Thermal limits. Tightened after the thermal shutdown of 28 Nov 2026 (two parallel jobs; CPU spikes from 79 C to the
+# critical 100 C within one 20-s poll). Poll often, stop the WHOLE job (data workers included), cap CPU threads, and allow
+# only ONE training job on the machine at a time (file lock), as CLAUDE.md rule 3 requires.
+START_GPU, START_CPU = 75, 75          # start a run only below these
+PAUSE_GPU, PAUSE_CPU = 83, 85          # pause the whole job at or above these
+RESUME_GPU, RESUME_CPU = 75, 75        # resume below these
+POLL_S = 5
+THREADS = "4"                          # OMP/MKL/BLAS threads per job (28 available)
+LOCK = os.path.join(HERE, ".gpu_job.lock")
+
+
 def run(name, cfg_path, log):
-    while True:                                                             # start only when cool
-        g, c = temps()
-        if g < 75 and c < 80:
-            break
-        log(f"{name}: waiting to cool (GPU {g} C, CPU {c} C)")
-        time.sleep(60)
-    out = open(os.path.join(OUT, name, "train_stdout.log"), "w")
-    p = subprocess.Popen(["nice", "-n", "10", sys.executable, "tools/train.py", cfg_path, "--work-dir", os.path.join(OUT, name)],
-                         stdout=out, stderr=subprocess.STDOUT)
-    paused = False
-    while p.poll() is None:
-        time.sleep(20)
-        g, c = temps()
-        if not paused and (g >= 83 or c >= 88):
-            os.kill(p.pid, signal.SIGSTOP)
-            paused = True
-            log(f"{name}: PAUSED (GPU {g} C, CPU {c} C)")
-        elif paused and g < 75 and c < 80:
-            os.kill(p.pid, signal.SIGCONT)
-            paused = False
-            log(f"{name}: resumed (GPU {g} C, CPU {c} C)")
-    log(f"{name}: finished, exit {p.returncode}")
-    return p.returncode
+    import fcntl
+    lockf = open(LOCK, "w")
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        log(f"{name}: another training job holds the machine lock; waiting")
+        fcntl.flock(lockf, fcntl.LOCK_EX)                                  # one job at a time, machine-wide
+    try:
+        while True:                                                         # start only when cool
+            g, c = temps()
+            if g < START_GPU and c < START_CPU:
+                break
+            log(f"{name}: waiting to cool (GPU {g} C, CPU {c} C)")
+            time.sleep(30)
+        out = open(os.path.join(OUT, name, "train_stdout.log"), "w")
+        env = dict(os.environ, OMP_NUM_THREADS=THREADS, MKL_NUM_THREADS=THREADS, OPENBLAS_NUM_THREADS=THREADS,
+                   NUMEXPR_NUM_THREADS=THREADS)
+        p = subprocess.Popen(["nice", "-n", "10", sys.executable, "tools/train.py", cfg_path, "--work-dir", os.path.join(OUT, name)],
+                             stdout=out, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        pgid = os.getpgid(p.pid)
+        paused = False
+        while p.poll() is None:
+            time.sleep(POLL_S)
+            g, c = temps()
+            if not paused and (g >= PAUSE_GPU or c >= PAUSE_CPU):
+                os.killpg(pgid, signal.SIGSTOP)                             # the trainer AND its data-loader workers
+                paused = True
+                log(f"{name}: PAUSED (GPU {g} C, CPU {c} C)")
+            elif paused and g < RESUME_GPU and c < RESUME_CPU:
+                os.killpg(pgid, signal.SIGCONT)
+                paused = False
+                log(f"{name}: resumed (GPU {g} C, CPU {c} C)")
+        log(f"{name}: finished, exit {p.returncode}")
+        return p.returncode
+    finally:
+        fcntl.flock(lockf, fcntl.LOCK_UN)
+        lockf.close()
 
 
 def main():
