@@ -5,3 +5,4 @@ mmdetection_github/work_dirs/*
 mmdetection_github/debug_isp_vis/*
 mmdetection_github/debug_vis/*
 mmdetection_github/debug_isp_vis_basic_rev/*
+paper_tools/.gpu_job.lock
