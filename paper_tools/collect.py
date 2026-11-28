@@ -12,6 +12,8 @@ from scipy import stats
 HERE = os.path.dirname(os.path.abspath(__file__))
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 NAME = re.compile(r"^(?P<method>.+)_(?P<detector>retinanet|sparse_rcnn)_s(?P<seed>\d+)_e(?P<epochs>\d+)$")
+# runs_main (preeval.py --split test): <method>_<bits>bit[_q<b>]_test_s<seed>_e<epochs>; detector RetinaNet-R50
+NAME_MAIN = re.compile(r"^(?P<method>.+?)_(?P<bits>\d+)bit(?:_q(?P<q>\d+))?_test_s(?P<seed>\d+)_e(?P<epochs>\d+)$")
 VAL = re.compile(r"Epoch\(val\) \[(\d+)\].*?pascal_voc/mAP: ([0-9.]+)")
 
 
@@ -37,6 +39,10 @@ def main():
     runs, skipped = defaultdict(dict), []
     for d in sorted(glob.glob(os.path.join(g.runs, "*"))):
         m = NAME.match(os.path.basename(d))
+        mm = NAME_MAIN.match(os.path.basename(d))
+        if mm and os.path.isdir(d):                                         # runs_main naming: fold bits / quantisation into method
+            m = dict(method=f"{mm['method']}_{mm['bits']}bit" + (f"_q{mm['q']}" if mm["q"] else ""), detector="retinanet",
+                     seed=mm["seed"], epochs=mm["epochs"])
         if not m or not os.path.isdir(d):
             continue
         epochs = int(m["epochs"])
@@ -49,9 +55,10 @@ def main():
         xs = [by_seed[s] for s in sorted(by_seed)]
         row = dict(method=method, detector=det, epochs=ep, seeds=sorted(by_seed), map=xs, n=len(xs),
                    mean=statistics.mean(xs), std=statistics.stdev(xs) if len(xs) > 1 else float("nan"), ci95=ci95(xs))
-        ref = runs.get(("raw_adapter", det, ep), {})
+        ref_name = "raw_adapter" if "bit" not in method else "raw_adapter_" + method.split("_", 1)[1].split("bit")[0].split("_")[-1] + "bit" + (method.split("bit", 1)[1])
+        ref = runs.get((ref_name, det, ep), {})
         common = sorted(set(by_seed) & set(ref))
-        if method != "raw_adapter" and len(common) >= 2:
+        if not method.startswith("raw_adapter") and len(common) >= 2:
             t = stats.ttest_rel([by_seed[s] for s in common], [ref[s] for s in common])
             row.update(paired_vs_raw_adapter=dict(seeds=common, t=float(t.statistic), p=float(t.pvalue),
                                                   mean_diff=statistics.mean(by_seed[s] - ref[s] for s in common)))

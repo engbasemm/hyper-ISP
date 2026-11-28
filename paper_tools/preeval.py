@@ -9,6 +9,13 @@ Uses protocol.run (temperature watchdog). Results: python ../paper_tools/preeval
 
     cd mmdetection_github
     python ../paper_tools/preeval.py --runs direct:8 raw_adapter:8 hyper_isp:8 muzone:8 raw_adapter:16 muzone:16
+
+Main runs (author's decision 28 Nov: short schedule for all comparisons, a few long runs to confirm), on the official split
+(train.txt -> test set val.txt), seeds given explicitly:
+    python ../paper_tools/preeval.py --split test --epochs 6 --seeds 0 1 2 3 4 --runs direct:16 raw_adapter:16 muzone_s:16 muzone:16
+Run spec  method:bits[:qB]  -- qB = 4-bit (etc.) quantisation: learned companded quantiser inside muzone / muzone_s,
+uniform quantisation of the input (QuantiseRAW) for direct and raw_adapter. muzone_s = MuZoneResNet with every extra off
+(numerically the 7-parameter core, tested in test_muzone.py).
 """
 import argparse, glob, json, os, random, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +23,8 @@ import protocol
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "runs_preeval")
+OUT_TEST = os.path.join(HERE, "runs_main")
+LOD_TEST = os.path.join(HERE, "..", "data", "LOD_BMVC2021", "trainval", "val.txt")
 SPLITS = os.path.join(HERE, "splits")
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 LOD_TRAIN = os.path.join(HERE, "..", "data", "LOD_BMVC2021", "trainval", "train.txt")
@@ -34,7 +43,7 @@ def make_split(k=5, fold=0, seed=0):
     return tr, va
 
 
-def make_config(method, bits, epochs, seed=0):
+def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"])
     base_bb = cfg.model.backbone
@@ -43,8 +52,11 @@ def make_config(method, bits, epochs, seed=0):
         bb = Config.fromfile(protocol.RAW_ADAPTER_BACKBONE_FROM["retinanet"]).model.backbone
         bb.depth = base_bb.depth
         cfg.model.backbone = bb
-    elif method in ("direct", "muzone"):
-        cfg.model.backbone = dict(type="MuZoneResNet", adapter=dict(identity=True) if method == "direct" else MUZONE_FULL, **resnet)
+    elif method in ("direct", "muzone", "muzone_s"):
+        ad = {"direct": dict(identity=True), "muzone": dict(MUZONE_FULL), "muzone_s": {}}[method]
+        if qbits and method != "direct":
+            ad["quant_bits"] = qbits                                        # learned companded quantisation
+        cfg.model.backbone = dict(type="MuZoneResNet", adapter=ad, **resnet)
         cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_adapter"], allow_failed_imports=False)
     elif method != "hyper_isp":
         raise ValueError(method)
@@ -53,7 +65,18 @@ def make_config(method, bits, epochs, seed=0):
         cfg.model.data_preprocessor.std = [65535.0] * 3
         for pl in (cfg.train_pipeline, cfg.test_pipeline):
             pl[0] = load
-    tr, va = make_split()
+    if qbits and method in ("direct", "raw_adapter"):                         # uniform quantisation of the input
+        q = dict(type="QuantiseRAW", bits=qbits, full=65535.0 if bits == 16 else 255.0)
+        for pl in (cfg.train_pipeline, cfg.test_pipeline):               # after Resize: quantised at the resolution the
+            i = [t["type"] for t in pl].index("Resize") + 1               # detector sees, the same point as muZone's quantiser
+            pl.insert(i, q)
+        imps = cfg.get("custom_imports", dict(imports=[], allow_failed_imports=False))
+        imps["imports"] = list(imps["imports"]) + ["mmdet.datasets.transforms.raw_quant"]
+        cfg.custom_imports = imps
+    if split == "test":
+        tr, va = os.path.abspath(LOD_TRAIN), os.path.abspath(LOD_TEST)
+    else:
+        tr, va = make_split()
     ds = cfg.train_dataloader.dataset.dataset.datasets[0]
     ds.ann_file, ds.pipeline = tr, cfg.train_pipeline
     for dl in ("val_dataloader", "test_dataloader"):
@@ -63,8 +86,9 @@ def make_config(method, bits, epochs, seed=0):
     cfg.train_cfg.max_epochs, cfg.train_cfg.val_interval = epochs, 1
     cfg.randomness = dict(seed=seed, deterministic=False)
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
-    name = f"{method}_{bits}bit_f0_s{seed}_e{epochs}"
-    cfg.work_dir = os.path.join(OUT, name)
+    tag = "test" if split == "test" else "f0"
+    name = f"{method}_{bits}bit{f'_q{qbits}' if qbits else ''}_{tag}_s{seed}_e{epochs}"
+    cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
     p = os.path.join(cfg.work_dir, "config.py")
     cfg.dump(p)
@@ -94,29 +118,38 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", nargs="+", default=[])
     ap.add_argument("--epochs", type=int, default=4)
+    ap.add_argument("--seeds", nargs="+", type=int, default=[0])
+    ap.add_argument("--split", choices=["fold0", "test"], default="fold0")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
     if g.collect:
         return collect()
-    protocol.OUT = OUT                                        # protocol.run writes logs under OUT
-    os.makedirs(OUT, exist_ok=True)
-    logf = open(os.path.join(OUT, "preeval.log"), "a")
+    out = OUT_TEST if g.split == "test" else OUT
+    protocol.OUT = out                                        # protocol.run writes logs under OUT
+    os.makedirs(out, exist_ok=True)
+    logf = open(os.path.join(out, "preeval.log" if g.split == "fold0" else "main.log"), "a")
     def log(s):
         line = time.strftime("%Y-%m-%d %H:%M:%S ") + s; print(line, flush=True); logf.write(line + "\n"); logf.flush()
-    log(f"plan: {g.runs}, {g.epochs} epochs, fold 0")
-    for r in g.runs:
-        m, b = r.split(":")
-        name, p = make_config(m, int(b), g.epochs)
-        if os.path.exists(os.path.join(OUT, name, "DONE")):
+    log(f"plan: {g.runs}, seeds {g.seeds}, {g.epochs} epochs, split {g.split}")
+    plan = [(r, s) for s in g.seeds for r in g.runs]                    # interleaved: every method advances seed by seed
+    for r, seed in plan:
+        parts = r.split(":")
+        m, b = parts[0], int(parts[1])
+        qb = int(parts[2][1:]) if len(parts) > 2 else None
+        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb)
+        OUT_ = out
+        if os.path.exists(os.path.join(OUT_, name, "DONE")):
             log(f"{name}: already done"); continue
-        claim = os.path.join(OUT, name, "CLAIMED")                 # parallel launchers: one run is trained by one launcher only
+        claim = os.path.join(OUT_, name, "CLAIMED")                 # parallel launchers: one run is trained by one launcher only
         try:
             fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.write(fd, str(os.getpid()).encode()); os.close(fd)
         except FileExistsError:
             log(f"{name}: claimed by another launcher, skipped"); continue
         if protocol.run(name, p, log) == 0:
-            open(os.path.join(OUT, name, "DONE"), "w").write(json.dumps({"method": m, "bits": int(b), "epochs": g.epochs}))
-        collect()
+            open(os.path.join(OUT_, name, "DONE"), "w").write(json.dumps({"method": m, "bits": b, "quant_bits": qb,
+                                                                           "epochs": g.epochs, "seed": seed, "split": g.split}))
+        if g.split == "fold0":
+            collect()
 
 
 if __name__ == "__main__":
