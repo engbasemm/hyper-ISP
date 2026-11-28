@@ -37,3 +37,17 @@ w = MuZoneBackbone(backbone=dict(type="SwinTransformer", embed_dims=96, depths=[
 with torch.no_grad():
     print("Swin-T wrapper outputs:", [tuple(o.shape) for o in w(x[:1].clone())])
 print("OK wrapper")
+
+# quantisation: b-bit output of stage 1 has at most 2^b levels, the gradient passes (straight-through), and mulaw=False works
+for bits in (8, 6, 4):
+    q = MuZoneAdapter(bit_depth=14, quant_bits=bits)
+    q.gain.data.fill_(1.0); q.beta.data.fill_(1.0); q.eta.data.fill_(-20.0)     # make stages 2-4 near-identity to count levels
+    with torch.no_grad():
+        n_levels = torch.unique(torch.round(q(x.clone())[0] * 1e6)).numel()   # 1e-6 bins: above float noise of stages 2-4
+    print(f"quant {bits} bits: {n_levels} distinct output values (<= {2 ** bits})")
+    assert n_levels <= 2 ** bits
+q = MuZoneAdapter(bit_depth=14, quant_bits=4, predictor=True)
+q(x.clone())[0].mean().backward()
+assert q.rho.grad is not None and q.rho.grad.abs().item() > 0, "no gradient through quantiser"
+u = MuZoneAdapter(bit_depth=14, quant_bits=6, mulaw=False)(x.clone())[0]
+print("OK quantisation (STE gradient to rho:", f"{q.rho.grad.item():.3e})")
