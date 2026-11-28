@@ -21,7 +21,7 @@ HEAD = Font(name=F, size=10, bold=True, color="FFFFFF")
 HEADFILL = PatternFill("solid", start_color="1F4E79")
 TITLE = Font(name=F, size=13, bold=True)
 THIN = Border(bottom=Side(style="thin", color="C2C2C2"))
-LABEL = {"direct": "Direct RAW", "raw_adapter": "RAW-Adapter", "hyper_isp": "muZone-S", "muzone_s": "muZone-S", "muzone": "muZone"}
+LABEL = {"direct": "No front end", "raw_adapter": "RAW-Adapter", "hyper_isp": "muZone-S", "muzone_s": "muZone-S", "muzone": "muZone"}
 PARAMS = {"direct": 0, "raw_adapter": 574581, "hyper_isp": 7, "muzone_s": 7, "muzone": 14841}
 wb = Workbook()
 
@@ -126,7 +126,7 @@ for i, meth in enumerate(("direct", "raw_adapter", "muzone_s", "muzone")):
 
 # per-epoch means and chart
 put(ws, 11, 1, "Mean mAP after each epoch (formulas over Main_runs)", Font(name=F, size=11, bold=True))
-header(ws, 12, ["Epoch", "Direct RAW", "RAW-Adapter", "muZone-S", "muZone"])
+header(ws, 12, ["Epoch", "No front end", "RAW-Adapter", "muZone-S", "muZone"])
 for e in range(12):
     r = 13 + e
     put(ws, r, 1, e + 1, BLACK)
@@ -242,7 +242,7 @@ header(ws, 4, ["Source", "Method", "Detector / backbone", "LOD mAP (%)", "Note"]
 pub = [("Dark-ISP paper (ICCV 2025)", "Default ISP", "RetinaNet / ResNet-50", 67.3, ""),
        ("Dark-ISP paper (ICCV 2025)", "RAW-Adapter", "RetinaNet / ResNet-50", 66.2, ""),
        ("Dark-ISP paper (ICCV 2025)", "Dark-ISP", "RetinaNet / ResNet-50", 70.4, "parameter count not stated"),
-       ("Dr. RAW paper (NeurIPS 2025)", "Direct RAW, fully tuned (in1k)", "Swin-T", 67.2, "evaluation includes multi-scale testing"),
+       ("Dr. RAW paper (NeurIPS 2025)", "Direct RAW [their name for no front end], fully tuned (in1k)", "Swin-T", 67.2, "evaluation includes multi-scale testing"),
        ("Dr. RAW paper (NeurIPS 2025)", "RAW-Adapter, fully tuned", "Swin-T", 62.1, ""),
        ("Dr. RAW paper (NeurIPS 2025)", "Dr. RAW, adapter (in1k)", "Swin-T", 67.8, ""),
        ("Dr. RAW paper (NeurIPS 2025)", "Dr. RAW, fully tuned (in1k)", "Swin-T", 73.8, ""),
@@ -266,7 +266,7 @@ ws = sheet("Size_cost", "Trainable front-end parameters and measured cost",
 header(ws, 4, ["Front end", "Trainable parameters", "Front end alone (ms)", "+ ResNet-50 (ms)", "Train-step peak (MiB)",
                "Parameters vs muZone"], [26, 20, 20, 17, 20, 22])
 eff = json.load(open(os.path.join(EVID, "efficiency.json")))["models"]
-rows = [("Direct RAW (no front end)", 0, None, eff["resnet50_plain"]["inference"]["ms"], eff["resnet50_plain"]["train_step"]["peak_mib_above_model"]),
+rows = [("No front end (RAW input)", 0, None, eff["resnet50_plain"]["inference"]["ms"], eff["resnet50_plain"]["train_step"]["peak_mib_above_model"]),
         ("muZone-S (core)", 7, eff["hyper_isp_adapter"]["inference"]["ms"], eff["resnet50_hyper_isp"]["inference"]["ms"],
          eff["resnet50_hyper_isp"]["train_step"]["peak_mib_above_model"]),
         ("muZone (full)", 14841, None, None, None),

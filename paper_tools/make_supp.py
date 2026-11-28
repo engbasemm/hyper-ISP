@@ -27,7 +27,7 @@ FIG = os.path.join(ROOT, "paper_hyper_isp", "revision", "figures")
 EVID = os.path.join(ROOT, "paper_hyper_isp", "evidence")
 LOD = os.path.join(HERE, "..", "data", "LOD_BMVC2021")
 CLASSES = ("bicycle", "car", "motorbike", "chair", "diningtable", "bottle", "tvmonitor", "bus")
-METHODS = [("direct", "Direct RAW"), ("raw_adapter", "RAW-Adapter"), ("muzone_s", "μZone-S"), ("muzone", "μZone")]
+METHODS = [("direct", "No front end"), ("raw_adapter", "RAW-Adapter"), ("muzone_s", "μZone-S"), ("muzone", "μZone")]
 C = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 plt.rcParams.update({"font.size": 7, "axes.edgecolor": AXIS, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
