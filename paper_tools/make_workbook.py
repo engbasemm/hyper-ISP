@@ -77,14 +77,14 @@ for r, (t, f) in enumerate(lines, 1):
 ws.column_dimensions["A"].width = 130
 
 # ------------------------------------------------------------------ Main_runs (from logs)
-ws = sheet("Main_runs", "Main runs: LOD test set (429 images), RetinaNet-R50, 16-bit input, 6-epoch schedule",
-           "One row per finished run. Source: the run's MMDetection log in paper_tools/runs_main/<run>/. Column J = last epoch (reported).")
-header(ws, 4, ["Run", "Front end", "Params", "Seed", "Ep 1", "Ep 2", "Ep 3", "Ep 4", "Ep 5", "Ep 6 (reported)"],
-       [34, 14, 10, 7, 9, 9, 9, 9, 9, 15])
+ws = sheet("Main_runs", "Main runs: LOD test set (429 images), RetinaNet-R50, 16-bit input, 12-epoch schedule with step LR decay",
+           "One row per finished run. Source: the run's MMDetection log in paper_tools/runs_main/<run>/. Column P = last epoch (reported).")
+header(ws, 4, ["Run", "Front end", "Params", "Seed"] + [f"Ep {e}" for e in range(1, 12)] + ["Ep 12 (reported)"],
+       [34, 14, 10, 7] + [8] * 11 + [15])
 order = {"direct": 0, "raw_adapter": 1, "muzone_s": 2, "muzone": 3}
 runs = []
-for d in glob.glob(os.path.join(RUNS, "*_16bit_test_s*_e6")):
-    m = re.match(r"(\w+?)_16bit_test_s(\d+)_e6$", os.path.basename(d))
+for d in glob.glob(os.path.join(RUNS, "*_16bit_test_s*_e12d")):
+    m = re.match(r"(\w+?)_16bit_test_s(\d+)_e12d$", os.path.basename(d))
     if not m or not os.path.exists(os.path.join(d, "DONE")):
         continue
     log = open(sorted(glob.glob(os.path.join(d, "2*", "2*.log")))[-1]).read()
@@ -95,13 +95,13 @@ first = 5
 for i, (_, seed, meth, name, vals) in enumerate(runs):
     r = first + i
     put(ws, r, 1, name); put(ws, r, 2, LABEL[meth]); put(ws, r, 3, PARAMS[meth], fmt="#,##0"); put(ws, r, 4, seed)
-    for e, v in enumerate(vals[:6]):
+    for e, v in enumerate(vals[:12]):
         put(ws, r, 5 + e, round(v, 2), fmt="0.0")
 last_main = first + max(len(runs), 1) - 1
 
 # ------------------------------------------------------------------ Main_summary (formulas over Main_runs)
 ws = sheet("Main_summary", "Main runs: summary per front end (last epoch)",
-           "Black cells are formulas over Main_runs!J. CI95 = TINV(0.05, n-1) * std / sqrt(n). p values: paired t-test vs RAW-Adapter "
+           "Black cells are formulas over Main_runs!P. CI95 = TINV(0.05, n-1) * std / sqrt(n). p values: paired t-test vs RAW-Adapter "
            "on common seeds, computed by paper_tools/collect.py (scipy) and imported (blue).")
 header(ws, 4, ["Front end", "Params", "Seeds (n)", "Mean mAP", "Std", "95% CI (+/-)", "Diff vs RAW-Adapter", "p (paired)"],
        [16, 10, 10, 11, 9, 12, 18, 11])
@@ -110,7 +110,7 @@ p = os.path.join(EVID, "main_runs.json")
 if os.path.exists(p):
     for row in json.load(open(p))["rows"]:
         coll[row["method"]] = row
-rng_m, rng_x = f"Main_runs!$B${first}:$B${last_main}", f"Main_runs!$J${first}:$J${last_main}"
+rng_m, rng_x = f"Main_runs!$B${first}:$B${last_main}", f"Main_runs!$P${first}:$P${last_main}"
 for i, meth in enumerate(("direct", "raw_adapter", "muzone_s", "muzone")):
     r = 5 + i
     put(ws, r, 1, LABEL[meth]); put(ws, r, 2, PARAMS[meth], fmt="#,##0")
@@ -127,7 +127,7 @@ for i, meth in enumerate(("direct", "raw_adapter", "muzone_s", "muzone")):
 # per-epoch means and chart
 put(ws, 11, 1, "Mean mAP after each epoch (formulas over Main_runs)", Font(name=F, size=11, bold=True))
 header(ws, 12, ["Epoch", "Direct RAW", "RAW-Adapter", "muZone-S", "muZone"])
-for e in range(6):
+for e in range(12):
     r = 13 + e
     put(ws, r, 1, e + 1, BLACK)
     col = get_column_letter(5 + e)
@@ -135,12 +135,28 @@ for e in range(6):
         put(ws, r, 2 + j, f'=IF(COUNTIFS({rng_m},"{LABEL[meth]}")=0,"",AVERAGEIFS(Main_runs!${col}${first}:${col}${last_main},{rng_m},"{LABEL[meth]}"))',
             BLACK, "0.0")
 ch = LineChart(); ch.title = "LOD test mAP per epoch (mean over finished seeds)"; ch.y_axis.title = "mAP (%)"; ch.x_axis.title = "Epoch"
-ch.add_data(Reference(ws, min_col=2, min_row=12, max_col=5, max_row=18), titles_from_data=True)
-ch.set_categories(Reference(ws, min_col=1, min_row=13, max_row=18))
+ch.add_data(Reference(ws, min_col=2, min_row=12, max_col=5, max_row=24), titles_from_data=True)
+ch.set_categories(Reference(ws, min_col=1, min_row=13, max_row=24))
 ch.roundedCorners = False; ch.legend.overlay = False; ch.title.overlay = False
 ch.x_axis.title.overlay = False; ch.y_axis.title.overlay = False; ch.x_axis.delete = False; ch.y_axis.delete = False
 ch.height, ch.width = 8, 16
 ws.add_chart(ch, "G11")
+
+# ------------------------------------------------------------------ superseded 6-epoch test runs (seed 0)
+ws = sheet("Test_6ep_seed0", "SUPERSEDED: LOD test set, seed 0, 6-epoch schedule with constant LR (before the review)",
+           "Kept for the record. The review (M3) asked for a longer schedule with LR decay for every method; these runs are not used in the paper.")
+header(ws, 4, ["Front end", "Params", "Ep 1", "Ep 2", "Ep 3", "Ep 4", "Ep 5", "Ep 6 (last)"], [16, 10, 9, 9, 9, 9, 9, 12])
+r = 5
+for meth in ("direct", "raw_adapter", "muzone_s", "muzone"):
+    d = os.path.join(RUNS, f"{meth}_16bit_test_s0_e6")
+    if not os.path.exists(os.path.join(d, "DONE")):
+        continue
+    log = open(sorted(glob.glob(os.path.join(d, "2*", "2*.log")))[-1]).read()
+    vals = [100 * float(v) for v in re.findall(r"Epoch\(val\) \[\d+\].*?pascal_voc/mAP: ([0-9.]+)", log)]
+    put(ws, r, 1, LABEL[meth]); put(ws, r, 2, PARAMS[meth], fmt="#,##0")
+    for e, v in enumerate(vals[:6]):
+        put(ws, r, 3 + e, round(v, 2), fmt="0.0")
+    r += 1
 
 # ------------------------------------------------------------------ Preliminary
 ws = sheet("Preliminary", "Preliminary runs: LOD fold 0 (validation images from the training set), RetinaNet-R50, 4 epochs, seed 0",

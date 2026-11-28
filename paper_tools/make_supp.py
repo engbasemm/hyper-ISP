@@ -37,7 +37,7 @@ STAMP = time.strftime("%F %T")
 
 
 def run_dir(m, seed):
-    d = os.path.join(RUNS, f"{m}_16bit_test_s{seed}_e6")
+    d = os.path.join(RUNS, f"{m}_16bit_test_s{seed}_e12d")
     return d if os.path.exists(os.path.join(d, "DONE")) else None
 
 
@@ -69,27 +69,27 @@ def main():
     rows = ["# muZone-S (core, 7 parameters) after the last epoch; mu = exp(rho), gains clipped to [0.5, 3], beta to [0.8, 2],",
             "# lambda = min(sigmoid(eta), 0.8). Initial values: mu 3.67, gains 1.5 1.1 1.1 0.8, beta 1.2, lambda 0.574",
             "seed  mu      gain_1  gain_2  gain_3  gain_4  beta   lambda"]
-    for d in sorted(glob.glob(os.path.join(RUNS, "muzone_s_16bit_test_s*_e6"))):
+    for d in sorted(glob.glob(os.path.join(RUNS, "muzone_s_16bit_test_s*_e12d"))):
         if not os.path.exists(os.path.join(d, "DONE")):
             continue
-        sd = torch.load(os.path.join(d, "epoch_6.pth"), map_location="cpu", weights_only=False)["state_dict"]
+        sd = torch.load(os.path.join(d, "epoch_12.pth"), map_location="cpu", weights_only=False)["state_dict"]
         mu = math.exp(sd["backbone.muzone.rho"].item())
         gains = sd["backbone.muzone.gain"].clamp(0.5, 3.0).tolist()
         beta = sd["backbone.muzone.beta"].clamp(0.8, 2.0).item()
         lam = min(torch.sigmoid(sd["backbone.muzone.eta"]).item(), 0.8)
-        seed = re.search(r"_s(\d+)_e6", d).group(1)
+        seed = re.search(r"_s(\d+)_e12d", d).group(1)
         rows.append(f"{seed:4s}  {mu:6.3f}  " + "  ".join(f"{v:6.3f}" for v in gains) + f"  {beta:5.3f}  {lam:6.3f}")
     evidence("learned_params_main.txt", rows)
 
     # ------------------------------------------------ per-class AP at the last epoch, and per-epoch curves, from the logs
     pc, curves = ["# per-class AP (VOC, IoU 0.5) at the last epoch; columns: " + " ".join(CLASSES) + " mAP"], {}
     for m, _ in METHODS:
-        for d in sorted(glob.glob(os.path.join(RUNS, f"{m}_16bit_test_s*_e6"))):
+        for d in sorted(glob.glob(os.path.join(RUNS, f"{m}_16bit_test_s*_e12d"))):
             if not os.path.exists(os.path.join(d, "DONE")):
                 continue
             log = open(sorted(glob.glob(os.path.join(d, "2*", "2*.log")))[-1]).read()
             curves.setdefault(m, []).append([float(v) for v in re.findall(r"Epoch\(val\) \[\d+\].*?pascal_voc/mAP: ([0-9.]+)", log)])
-            last = log.rsplit("Epoch(val) [5]", 1)[-1]                          # the table printed for the last (6th) epoch
+            last = log.rsplit("Epoch(val) [11]", 1)[-1]                          # the table printed for the last (6th) epoch
             ap_cls = {c: float(v) for c, v in re.findall(r"\|\s*(\w+)\s*\|\s*\d+\s*\|\s*\d+\s*\|\s*[0-9.]+\s*\|\s*([0-9.]+)\s*\|", last)}
             pc.append(f"{os.path.basename(d):30s} " + " ".join(f"{100 * ap_cls.get(c, float('nan')):5.1f}" for c in CLASSES)
                       + f"  {100 * curves[m][-1][-1]:5.1f}")
@@ -98,13 +98,13 @@ def main():
     for k, (m, name) in enumerate(METHODS):
         if m not in curves:
             continue
-        arr = np.array([c for c in curves[m] if len(c) == 6]) * 100
-        ep = np.arange(1, 7)
+        arr = np.array([c for c in curves[m] if len(c) == 12]) * 100
+        ep = np.arange(1, 13)
         a.plot(ep, arr.mean(0), color=C[k], lw=1.5, ls=("-", "--", "-", "-.")[k], marker="os^D"[k], ms=3.5,
                label=f"{name} (n={len(arr)})")
         if len(arr) > 1:
             a.fill_between(ep, arr.min(0), arr.max(0), color=C[k], alpha=0.12, lw=0)
-    a.set(xlabel="epoch", ylabel="LOD test mAP (%)", xticks=range(1, 7))
+    a.set(xlabel="epoch", ylabel="LOD test mAP (%)", xticks=range(1, 13))
     a.grid(color=GRID, lw=0.5); a.legend(fontsize=6, frameon=False, loc="lower right")
     fig.savefig(os.path.join(FIG, "fig_curves.pdf")); fig.savefig(os.path.join(FIG, "fig_curves.png"), dpi=200); plt.close(fig)
 
@@ -119,13 +119,15 @@ def main():
         d = run_dir(m, g.seed)
         if not d:
             continue
-        mod = init_detector(os.path.join(d, "config.py"), os.path.join(d, "epoch_6.pth"), device="cuda:0")
+        mod = init_detector(os.path.join(d, "config.py"), os.path.join(d, "epoch_12.pth"), device="cuda:0")
         if m in ("muzone_s", "muzone"):
             mod.backbone.muzone.register_forward_hook(lambda _m, _i, o, k=m: captured.__setitem__(k, o[0][0].detach().cpu()))
         if m == "raw_adapter":
             mod.backbone.pre_encoder.register_forward_hook(lambda _m, _i, o, k=m: captured.__setitem__(k, o[-1][0].detach().cpu()))
         models[m] = mod
     have = [(m, n) for m, n in METHODS if m in models]
+    if not have:                                     # nothing finished on this schedule yet: keep the existing figures
+        print("no finished runs for the qualitative figure; existing figures kept"); return
     fig, axs = plt.subplots(len(pick), 1 + len(have), figsize=(1.75 * (1 + len(have)), 1.22 * len(pick)),
                             gridspec_kw=dict(wspace=0.02, hspace=0.04))
     outs = {}
