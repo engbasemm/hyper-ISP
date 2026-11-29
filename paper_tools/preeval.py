@@ -29,6 +29,11 @@ SPLITS = os.path.join(HERE, "splits")
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 LOD_TRAIN = os.path.join(HERE, "..", "data", "LOD_BMVC2021", "trainval", "train.txt")
 MUZONE_FULL = dict(colour=True, predictor=True, local=True, learned_dn=True)
+# PASCAL RAW as distributed (8-bit demosaiced PNG, three conditions). Common base for every method = RAW-Adapter's own config
+# (SGD, lr 1e-3, RetinaNet-R50), only the front end differs (the old Hyper-ISP PASCAL configs used AdamW: not comparable).
+PASCAL = {"pascal_low": "configs/PASCALRAW_Res50/Low_Light_raw_adapter_res50.py",
+          "pascal_normal": "configs/PASCALRAW_Res50/Normal_Light_raw_adapter_res50.py",
+          "pascal_oe": "configs/PASCALRAW_Res50/Over_Exp_raw_adapter_res50.py"}
 # Swin-T (ImageNet-1k, official release) for the comparison with Dr. RAW; MMDetection's standard Swin-T RetinaNet recipe
 SWIN_T = dict(type="SwinTransformer", embed_dims=96, depths=[2, 2, 6, 2], num_heads=[3, 6, 12, 24], window_size=7, mlp_ratio=4,
               qkv_bias=True, qk_scale=None, drop_rate=0.0, attn_drop_rate=0.0, drop_path_rate=0.2, patch_norm=True,
@@ -49,12 +54,17 @@ def make_split(k=5, fold=0, seed=0):
     return tr, va
 
 
-def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None):
+def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None, dataset="lod"):
     from mmengine.config import Config
-    cfg = Config.fromfile(protocol.BASE["retinanet"])
+    cfg = Config.fromfile(protocol.BASE["retinanet"] if dataset == "lod" else PASCAL[dataset])
+    if dataset != "lod":
+        assert bits == 8 and split == "test", "PASCAL RAW exists only as 8-bit files; official split only"
     base_bb = cfg.model.backbone
-    resnet = {k: base_bb[k] for k in ("depth", "num_stages", "out_indices", "frozen_stages", "norm_cfg", "norm_eval", "style", "init_cfg")}
-    if method == "raw_adapter":
+    resnet = {k: base_bb[k] for k in ("depth", "num_stages", "out_indices", "frozen_stages", "norm_cfg", "norm_eval", "style", "init_cfg")
+              if k in base_bb}
+    if method == "raw_adapter" and dataset != "lod":
+        pass                                                                  # the PASCAL base already is RAW-Adapter
+    elif method == "raw_adapter":
         bb = Config.fromfile(protocol.RAW_ADAPTER_BACKBONE_FROM["retinanet"]).model.backbone
         bb.depth = base_bb.depth
         cfg.model.backbone = bb
@@ -101,7 +111,9 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         cfg.custom_imports = imps
         if method in ("muzone", "muzone_s"):                                  # input is already companded: no second mu-law
             cfg.model.backbone.adapter = dict(cfg.model.backbone.adapter, mulaw=False)
-    if split == "test":
+    if dataset != "lod":                                                      # keep PASCAL's own official lists
+        tr = cfg.train_dataloader.dataset.dataset.datasets[0].ann_file; va = cfg.val_dataloader.dataset.ann_file
+    elif split == "test":
         tr, va = os.path.abspath(LOD_TRAIN), os.path.abspath(LOD_TEST)
     else:
         tr, va = make_split()
@@ -120,7 +132,8 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
     tag = "test" if split == "test" else "f0"
     ntag = f"_n{native[0]}mu{native[1]:g}" if native else ""
-    name = f"{method}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
+    dtag = "" if dataset == "lod" else f"_{dataset}"
+    name = f"{method}{dtag}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
     p = os.path.join(cfg.work_dir, "config.py")
@@ -155,6 +168,7 @@ def main():
     ap.add_argument("--split", choices=["fold0", "test"], default="fold0")
     ap.add_argument("--backbone", choices=["r50", "swin_t"], default="r50")
     ap.add_argument("--lr-decay", action="store_true", help="step decay x0.1 at 2/3 and 11/12 of the schedule (review M3)")
+    ap.add_argument("--dataset", choices=["lod"] + sorted(PASCAL), default="lod")
     ap.add_argument("--init-json", default=None, help="muZone starting values chosen by tune_init.py (chosen_init.json)")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
@@ -175,7 +189,7 @@ def main():
         nat = None                                                            # spec n<bits>mu<mu>, e.g. direct:16:n4mu37
         if len(parts) > 2 and parts[2].startswith("n"):
             mm = re.match(r"n(\d+)mu([\d.]+)$", parts[2]); nat = (int(mm.group(1)), float(mm.group(2)))
-        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat)
+        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat, dataset=g.dataset)
         if g.init_json and m in ("muzone", "muzone_s"):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}

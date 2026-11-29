@@ -55,14 +55,16 @@ def main():
         xs = [by_seed[s] for s in sorted(by_seed)]
         row = dict(method=method, detector=det, epochs=ep, seeds=sorted(by_seed), map=xs, n=len(xs),
                    mean=statistics.mean(xs), std=statistics.stdev(xs) if len(xs) > 1 else float("nan"), ci95=ci95(xs))
-        ref_name = "raw_adapter" if "bit" not in method else "raw_adapter_" + method.split("_", 1)[1].split("bit")[0].split("_")[-1] + "bit" + (method.split("bit", 1)[1])
+        base = next((b_ for b_ in ("raw_adapter", "muzone_s", "muzone", "direct", "hyper_isp") if method.startswith(b_)), method)
+        suffix = method[len(base):]                                               # e.g. "_pascal_low_8bit", "_16bit_n4mu37"
+        ref_name = "raw_adapter" + suffix
         ref = runs.get((ref_name, det, ep), {})
         common = sorted(set(by_seed) & set(ref))
         if not method.startswith("raw_adapter") and len(common) >= 2:
             t = stats.ttest_rel([by_seed[s] for s in common], [ref[s] for s in common])
             row.update(paired_vs_raw_adapter=dict(seeds=common, t=float(t.statistic), p=float(t.pvalue),
                                                   mean_diff=statistics.mean(by_seed[s] - ref[s] for s in common)))
-        ref0_name = "direct" if "bit" not in method else "direct_" + method.split("_", 1)[1].split("bit")[0].split("_")[-1] + "bit" + method.split("bit", 1)[1]
+        ref0_name = "direct" + suffix
         ref0 = runs.get((ref0_name, det, ep), {})
         common0 = sorted(set(by_seed) & set(ref0))
         if not method.startswith("direct") and len(common0) >= 2:                # paired test against no front end
