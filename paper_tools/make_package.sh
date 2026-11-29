@@ -10,7 +10,7 @@ OUT="$PAPER/supervisor_package_v$V"
 mkdir -p "$OUT"
 
 cd "$CODE" && $PY -I paper_tools/collect.py --runs paper_tools/runs_main --out main_runs > /dev/null
-if ls "$TOOLS"/runs_main/*_e12d/DONE >/dev/null 2>&1; then              # only once a 12-epoch run exists (else keep the seed-0 6-epoch figures)
+if [ -z "${SKIP_SUPP:-}" ] && ls "$TOOLS"/runs_main/*_e12d/DONE >/dev/null 2>&1; then              # only once a 12-epoch run exists (else keep the seed-0 6-epoch figures)
   cd "$CODE/mmdetection_github" && nice -n 15 $PY ../paper_tools/make_supp.py --seed 0 2>&1 | grep -E "^models|no finished" || true
 fi
 cd "$REV" && python3 make_tables.py > /dev/null

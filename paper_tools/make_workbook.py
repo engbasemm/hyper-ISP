@@ -103,8 +103,8 @@ last_main = first + max(len(runs), 1) - 1
 ws = sheet("Main_summary", "Main runs: summary per front end (last epoch)",
            "Black cells are formulas over Main_runs!P. CI95 = TINV(0.05, n-1) * std / sqrt(n). p values: paired t-test vs RAW-Adapter "
            "on common seeds, computed by paper_tools/collect.py (scipy) and imported (blue).")
-header(ws, 4, ["Front end", "Params", "Seeds (n)", "Mean mAP", "Std", "95% CI (+/-)", "Diff vs RAW-Adapter", "p (paired)"],
-       [16, 10, 10, 11, 9, 12, 18, 11])
+header(ws, 4, ["Front end", "Params", "Seeds (n)", "Mean mAP", "Std", "95% CI (+/-)", "Diff of means vs RAW-Adapter", "p vs RAW-Adapter", "p vs no front end"],
+       [16, 10, 10, 11, 9, 12, 18, 15, 16])
 coll = {}
 p = os.path.join(EVID, "main_runs.json")
 if os.path.exists(p):
@@ -123,6 +123,10 @@ for i, meth in enumerate(("direct", "raw_adapter", "muzone_s", "muzone")):
     if pv:
         c = put(ws, r, 8, round(pv["p"], 4), fmt="0.0000")
         c.comment = Comment(f"collect.py, seeds {pv['seeds']}, t = {pv['t']:.2f}", "make_workbook")
+    pv0 = coll.get(f"{meth}_16bit", {}).get("paired_vs_no_front_end")
+    if pv0:
+        c = put(ws, r, 9, round(pv0["p"], 4), fmt="0.0000")
+        c.comment = Comment(f"collect.py, seeds {pv0['seeds']}, diff {pv0['mean_diff']:+.2f}, t = {pv0['t']:.2f}", "make_workbook")
 
 # per-epoch means and chart
 put(ws, 11, 1, "Mean mAP after each epoch (formulas over Main_runs)", Font(name=F, size=11, bold=True))
@@ -187,10 +191,10 @@ for line in open(p) if os.path.exists(p) else []:
 
 # ------------------------------------------------------------------ Learned_params
 ws = sheet("Learned_params", "muZone-S: learned parameters after the last epoch (clipping of the forward pass applied)",
-           "Source: evidence/learned_params_main.txt (read from the checkpoints). Row 'init' = values at the start of training.")
+           "Source: evidence/learned_params_main.txt (read from the checkpoints). Row 'start' = starting values chosen by the screening (sheet Start_values).")
 header(ws, 4, ["Seed", "mu", "gain 1 [0-0.25]", "gain 2", "gain 3", "gain 4 [0.75-1]", "beta (contrast)", "lambda (smoothing)"],
        [8, 9, 15, 9, 9, 15, 14, 17])
-for j, v in enumerate(["init", 3.669, 1.5, 1.1, 1.1, 0.8, 1.2, 0.574]):
+for j, v in enumerate(["start", 3.669, 1.0, 1.0, 1.0, 1.0, 1.0, 0.047]):
     put(ws, 5, 1 + j, v, fmt=None if j == 0 else "0.000")
 r = 6
 p = os.path.join(EVID, "learned_params_main.txt")
@@ -280,6 +284,26 @@ for i, (n, pcount, a, b, c) in enumerate(rows):
             put(ws, r, 3 + j, round(v, 2), fmt="0.00" if j < 2 else "#,##0")
     put(ws, r, 6, f'=IF(B{r}=0,"",B{r}/$B$7)', BLACK, '0.0"x"')
 put(ws, 11, 1, "Empty cells: not measured yet (muZone full model) or not available (Dr. RAW code not released).", GREY)
+
+# ------------------------------------------------------------------ starting values (screening) and entropy-optimal mu
+ws = sheet("Start_values", "Choice of muZone's starting values on fold 0 of the TRAINING set (review N5)",
+           "Sources: evidence/tune_init_fold0.txt (1-epoch screening, rule fixed in advance) and evidence/entropy_mu.txt.")
+header(ws, 4, ["Candidate", "Seed", "Starting values", "Validation mAP"], [22, 7, 60, 15])
+r = 5
+for line in open(os.path.join(EVID, "tune_init_fold0.txt")):
+    m = re.match(r"^(\S+)\s+(\d)\s+(mu .*?)\s+([\d.]+)$", line.strip())
+    if m:
+        put(ws, r, 1, m.group(1), BLACK); put(ws, r, 2, int(m.group(2))); put(ws, r, 3, m.group(3), BLACK); put(ws, r, 4, float(m.group(4)), fmt="0.00")
+        r += 1
+    elif line.startswith(("seed noise", "best:", "DECISION")):
+        put(ws, r, 1, line.strip(), GREY); r += 1
+r += 1
+header(ws, r, ["Bits", "Entropy, uniform", "Entropy-optimal mu", "Entropy at that mu", "Entropy at mu = 3.67", "Entropy at mu = 255"]); r += 1
+for line in open(os.path.join(EVID, "entropy_mu.txt")):
+    f = [x.strip() for x in line.split("|")]
+    if len(f) == 7 and f[0].isdigit():
+        put(ws, r, 1, int(f[0])); [put(ws, r, 2 + j, float(v), fmt="0.000") for j, v in enumerate([f[1], f[2], f[3], f[5], f[6]])]
+        r += 1
 
 wb.save(OUT)
 print("saved", OUT, "| main runs:", len(runs))

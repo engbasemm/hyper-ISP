@@ -62,6 +62,13 @@ def main():
             t = stats.ttest_rel([by_seed[s] for s in common], [ref[s] for s in common])
             row.update(paired_vs_raw_adapter=dict(seeds=common, t=float(t.statistic), p=float(t.pvalue),
                                                   mean_diff=statistics.mean(by_seed[s] - ref[s] for s in common)))
+        ref0_name = "direct" if "bit" not in method else "direct_" + method.split("_", 1)[1].split("bit")[0].split("_")[-1] + "bit" + method.split("bit", 1)[1]
+        ref0 = runs.get((ref0_name, det, ep), {})
+        common0 = sorted(set(by_seed) & set(ref0))
+        if not method.startswith("direct") and len(common0) >= 2:                # paired test against no front end
+            t0 = stats.ttest_rel([by_seed[s] for s in common0], [ref0[s] for s in common0])
+            row.update(paired_vs_no_front_end=dict(seeds=common0, t=float(t0.statistic), p=float(t0.pvalue),
+                                                   mean_diff=statistics.mean(by_seed[s] - ref0[s] for s in common0)))
         rows.append(row)
     os.makedirs(EVID, exist_ok=True)
     head = (f"# produced by paper_tools/collect.py at {time.strftime('%F %T')} from {os.path.relpath(g.runs, HERE)}\n"
@@ -74,6 +81,9 @@ def main():
         if "paired_vs_raw_adapter" in r:
             pr = r["paired_vs_raw_adapter"]
             s += f"   vs RAW-Adapter: diff {pr['mean_diff']:+.2f}, t={pr['t']:.2f}, p={pr['p']:.3g} (seeds {pr['seeds']})"
+        if "paired_vs_no_front_end" in r:
+            pr = r["paired_vs_no_front_end"]
+            s += f"   vs no front end: diff {pr['mean_diff']:+.2f}, t={pr['t']:.2f}, p={pr['p']:.3g} (seeds {pr['seeds']})"
         lines.append(s + "\n")
     if skipped:
         lines.append("# not counted (unfinished or no final-epoch evaluation): " + ", ".join(skipped) + "\n")

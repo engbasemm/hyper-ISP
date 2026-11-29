@@ -150,11 +150,14 @@ a.set(xlabel="companded value", ylabel="normalised mask", ylim=(0, 1.15), xlim=(
 a.title.set_fontsize(8)
 a = ax[1]
 xc = xt.numpy()
-yz = np.clip(sum(g * xc * mk for g, mk in zip(GAIN_INIT, masks)), 0, 1)
-a.plot(xc, xc, color=C[0], lw=1.5, ls=(0, (1, 1.5)))
-a.text(0.80, 0.86, "identity", color=INK2, fontsize=7, ha="right")
-a.plot(xc, yz, color=C[1], lw=1.5)
-a.text(0.12, 0.33, "gains at initialisation\n(1.5, 1.1, 1.1, 0.8)", color=INK, fontsize=6.5)
+a.plot(xc, xc, color=C[0], lw=1.5, ls=(0, (1, 1.5)), label="identity (start)")
+lp = os.path.join(EVID, "learned_params_main.txt")                 # learned gains of muZone-S, read from the checkpoints
+learned = [l.split() for l in open(lp) if l.split() and l.split()[0].isdigit()] if os.path.exists(lp) else []
+for k, f in enumerate(learned):
+    g = [float(v) for v in f[2:6]]
+    yz = np.clip(sum(gi * xc * mk for gi, mk in zip(g, masks)), 0, 1)
+    a.plot(xc, yz, color=C[1], lw=1.2, ls=("-", "--", "-.")[k % 3], label=f"learned, seed {f[0]}")
+a.legend(fontsize=6, frameon=False, loc="lower right")
 a.set(xlabel="companded value", ylabel="after zone gains", xlim=(0, 1), ylim=(0, 1),
       title="(b) stage 2 as a tone curve")
 a.title.set_fontsize(8)
