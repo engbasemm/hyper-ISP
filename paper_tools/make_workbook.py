@@ -85,7 +85,7 @@ order = {"direct": 0, "raw_adapter": 1, "muzone_s": 2, "muzone": 3}
 runs = []
 for d in glob.glob(os.path.join(RUNS, "*_16bit_test_s*_e12d")):
     m = re.match(r"(\w+?)_16bit_test_s(\d+)_e12d$", os.path.basename(d))
-    if not m or not os.path.exists(os.path.join(d, "DONE")):
+    if not m or not os.path.exists(os.path.join(d, "DONE")) or m.group(1) not in order:   # ResNet-50 main runs only
         continue
     log = open(sorted(glob.glob(os.path.join(d, "2*", "2*.log")))[-1]).read()
     vals = [100 * float(v) for v in re.findall(r"Epoch\(val\) \[\d+\].*?pascal_voc/mAP: ([0-9.]+)", log)]
@@ -304,6 +304,21 @@ for line in open(os.path.join(EVID, "entropy_mu.txt")):
     if len(f) == 7 and f[0].isdigit():
         put(ws, r, 1, int(f[0])); [put(ws, r, 2 + j, float(v), fmt="0.000") for j, v in enumerate([f[1], f[2], f[3], f[5], f[6]])]
         r += 1
+
+# ------------------------------------------------------------------ Swin-T (ImageNet-1k) runs
+ws = sheet("Swin_T", "Swin-T backbone (ImageNet-1k), LOD test set, RetinaNet, 16-bit, 12 epochs with step decay, last epoch",
+           "For the matched comparison with Dr. RAW's ImageNet-backbone numbers (sheet Published). Source: the run logs.")
+header(ws, 4, ["Run", "Front end", "Seed", "mAP (last epoch)"], [36, 14, 7, 16])
+r = 5
+for d in sorted(glob.glob(os.path.join(RUNS, "*_swin_16bit_test_s*_e12d"))):
+    mm = re.match(r"(\w+?)_swin_16bit_test_s(\d+)_e12d$", os.path.basename(d))
+    if not mm or not os.path.exists(os.path.join(d, "DONE")):
+        continue
+    log = open(sorted(glob.glob(os.path.join(d, "2*", "2*.log")))[-1]).read()
+    v = re.findall(r"Epoch\(val\) \[12\].*?pascal_voc/mAP: ([0-9.]+)", log)
+    put(ws, r, 1, os.path.basename(d), BLACK); put(ws, r, 2, LABEL[mm.group(1)], BLACK); put(ws, r, 3, int(mm.group(2)))
+    if v: put(ws, r, 4, round(100 * float(v[-1]), 2), fmt="0.00")
+    r += 1
 
 wb.save(OUT)
 print("saved", OUT, "| main runs:", len(runs))
