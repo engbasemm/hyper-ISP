@@ -49,7 +49,7 @@ def make_split(k=5, fold=0, seed=0):
     return tr, va
 
 
-def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False):
+def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"])
     base_bb = cfg.model.backbone
@@ -91,6 +91,16 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         imps = cfg.get("custom_imports", dict(imports=[], allow_failed_imports=False))
         imps["imports"] = list(imps["imports"]) + ["mmdet.datasets.transforms.raw_quant"]
         cfg.custom_imports = imps
+    if native:                                                                # rate study: compand + quantise at native resolution
+        nb, nmu = native
+        q = dict(type="CompandQuantise", bits=nb, mu=nmu, full=65535.0 if bits == 16 else 255.0)
+        for pl in (cfg.train_pipeline, cfg.test_pipeline):
+            pl.insert(1, q)                                                   # right after loading, BEFORE Resize
+        imps = cfg.get("custom_imports", dict(imports=[], allow_failed_imports=False))
+        imps["imports"] = list(imps["imports"]) + ["mmdet.datasets.transforms.raw_quant"]
+        cfg.custom_imports = imps
+        if method in ("muzone", "muzone_s"):                                  # input is already companded: no second mu-law
+            cfg.model.backbone.adapter = dict(cfg.model.backbone.adapter, mulaw=False)
     if split == "test":
         tr, va = os.path.abspath(LOD_TRAIN), os.path.abspath(LOD_TEST)
     else:
@@ -109,7 +119,8 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     cfg.randomness = dict(seed=seed, deterministic=False)
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
     tag = "test" if split == "test" else "f0"
-    name = f"{method}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
+    ntag = f"_n{native[0]}mu{native[1]:g}" if native else ""
+    name = f"{method}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
     p = os.path.join(cfg.work_dir, "config.py")
@@ -160,8 +171,11 @@ def main():
     for r, seed in plan:
         parts = r.split(":")
         m, b = parts[0], int(parts[1])
-        qb = int(parts[2][1:]) if len(parts) > 2 else None
-        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay)
+        qb = int(parts[2][1:]) if len(parts) > 2 and parts[2].startswith("q") else None
+        nat = None                                                            # spec n<bits>mu<mu>, e.g. direct:16:n4mu37
+        if len(parts) > 2 and parts[2].startswith("n"):
+            mm = re.match(r"n(\d+)mu([\d.]+)$", parts[2]); nat = (int(mm.group(1)), float(mm.group(2)))
+        name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat)
         if g.init_json and m in ("muzone", "muzone_s"):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}
