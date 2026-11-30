@@ -3,9 +3,10 @@
 # Plan of 1 Dec 2026 (author): 26 runs; dropped before any of their results existed: PASCAL normal / over-exposed, the 4-bit
 # extension, every 6-bit row, frozen full muZone (PREDECLARED.md, amendment 2).
 #   lane A (machine lock, 2 workers): 4-bit rate study -> PASCAL low -> then frozen + codec if lane B has not done them
+#   lane C (started when lane B ends, if two lanes are kept): lane A's list in parallel, 2 workers
 #   lane B (PARALLEL TEST, author-approved, measured; 4 workers): frozen backbone -> codec. Stop it to fall back to one lane:
 #   lane A then trains whatever lane B left (claims of a dead launcher are released).
-# Start: setsid nohup bash paper_tools/run_queue.sh A|B [PID_TO_WAIT_FOR [LAUNCHER_PIDS_TO_STOP...]] > runs_main/queueX.log 2>&1 &
+# Start: setsid nohup bash paper_tools/run_queue.sh A|B|C [PID_TO_WAIT_FOR [LAUNCHER_PIDS_TO_STOP...]] > runs_main/queueX.log 2>&1 &
 set -u
 TOOLS="$(cd "$(dirname "$0")" && pwd)"; cd "$TOOLS/../mmdetection_github"
 PY=~/miniconda3/envs/openmmlab/bin/python
@@ -41,7 +42,12 @@ new_families() {                                              # families started
 }
 R4="direct:16:n4mu0 direct:16:n4mu255 direct:16:n4mu37 direct:16:n4mu3.63 muzone_s:16:n4mu3.63 raw_adapter:16:n4mu0"
 for pass in 1 2; do
-  if [ "$LANE" = B ]; then
+  if [ "$LANE" = C ]; then                                    # lane B's follow-up: lane A's list in parallel, same 2 workers
+    log "pass $pass: lane A's list in parallel (2 workers; claims keep A and C on different runs)"
+    export PROTOCOL_PARALLEL_TEST=1
+    run --seeds 0 1 2 --runs $R4
+    run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
+  elif [ "$LANE" = B ]; then
     log "pass $pass: frozen backbone, learned codec (parallel lane, 4 workers)"
     export PROTOCOL_PARALLEL_TEST=1
     new_families
