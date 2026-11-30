@@ -1,0 +1,36 @@
+# Pre-declared analysis for the runs still to finish (written 30 Nov 2026, before they finish)
+
+Status: **DRAFT. The margins marked PROPOSED wait for the authors' confirmation.** The git history of this file is the record
+of what was fixed and when. Any later change is a visible amendment and is reported as one.
+
+## Results already seen when this was written (so not pre-declared)
+- LOD ResNet-50, seeds 0-4 (muZone-S, no front end) and 0-2 (RAW-Adapter, muZone); Swin-T seeds 0-2 for all three rows.
+- Rate study at 4 bits, seed 0 only: linear, mu = 255, mu = 37, mu = 3.63 (no front end) and muZone-S on the mu = 3.63 codes.
+- PASCAL RAW low light, seed 0, all three rows.
+Claims about these are reported as observed, not as tests of a hypothesis fixed in advance.
+
+## Primary test and correction (all experiments)
+- Primary: two-sided paired t-test on the seeds common to both rows; report the mean difference with its Student-t 95 % CI.
+- Multiplicity: Holm over each family below. Sensitivity: Welch t-test on all seeds of each row.
+- Non-inferiority: the one-sided 95 % lower bound of the paired difference lies above -delta.
+- Last epoch only; test mAP logged per epoch for monitoring only; no early stopping or checkpoint selection on the test set.
+
+## Family A: LOD main comparison (paper_tools/stats_family.py, 8 contrasts)
+LOD ResNet-50: no front end, muZone-S and muZone each against RAW-Adapter; muZone-S and muZone against no front end.
+Swin-T: muZone-S and muZone against no front end; muZone-S against muZone.
+- Final n: ResNet-50 = 5 seeds for every row (seeds 3-4 for RAW-Adapter and muZone to be run, if approved); Swin-T = 3 seeds.
+- No more seeds are added after the final n, whatever the result.
+
+## Family B: rate study at the sensor (LOD, 4 and 6 bits per colour sample, seeds 0-2)
+For each bit depth b in {4, 6}:
+1. muZone-S on the mu = 3.63 codes against muZone-S at 16 bits: non-inferiority, delta = 1.0 mAP (PROPOSED).
+2. No front end on the mu = 3.63 codes against no front end on linear codes: two-sided.
+3. No front end on the mu = 3.63 codes against no front end on the mu = 37 codes: two-sided.
+4. muZone-S on the mu = 3.63 codes against RAW-Adapter on linear codes: two-sided.
+Holm over the 8 contrasts. Seed 0 at 4 bits was seen before this was written; it is disclosed as such.
+Further arms (mu learned through the quantiser from two starts; log, gamma and knee curves) form an extension of family B,
+declared before they are launched.
+
+## Family C: PASCAL RAW (as distributed, 8-bit; low, normal, over-exposed; seeds 0-2)
+Per condition: muZone-S against RAW-Adapter, muZone-S against no front end, no front end against RAW-Adapter. Holm over 9.
+PASCAL RAW is distributed at 8 bits, so it cannot test any bit-depth claim.

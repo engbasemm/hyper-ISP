@@ -9,7 +9,7 @@
   evidence/learned_params_main.txt   mu, zone gains, beta, lambda of every finished muZone-S run (read from the checkpoint)
   evidence/per_class_main.txt        per-class AP at the last epoch of every finished run (from the logs)
 """
-import argparse, glob, math, os, re, sys, time
+import argparse, json, glob, math, os, re, sys, time
 import xml.etree.ElementTree as ET
 
 import cv2
@@ -66,8 +66,11 @@ def main():
     os.makedirs(FIG, exist_ok=True)
 
     # ------------------------------------------------ learned parameters of every finished muZone-S run
+    ini = json.load(open(os.path.join(os.path.dirname(RUNS), "runs_tune", "chosen_init.json")))
+    START = (f"mu {math.exp(ini['init_rho']):.3f}, gains " + " ".join(f"{v:g}" for v in ini["init_gain"])
+             + f", beta {ini['init_beta']:g}, lambda {min(1 / (1 + math.exp(-ini['init_eta'])), 0.8):.3f}")
     rows = ["# muZone-S (core, 7 parameters) after the last epoch; mu = exp(rho), gains clipped to [0.5, 3], beta to [0.8, 2],",
-            "# lambda = min(sigmoid(eta), 0.8). Initial values: mu 3.67, gains 1.5 1.1 1.1 0.8, beta 1.2, lambda 0.574",
+            "# lambda = min(sigmoid(eta), 0.8). Starting values (runs_tune/chosen_init.json, used by every run): " + START,
             "seed  mu      gain_1  gain_2  gain_3  gain_4  beta   lambda"]
     for d in sorted(glob.glob(os.path.join(RUNS, "muzone_s_16bit_test_s*_e12d"))):
         if not os.path.exists(os.path.join(d, "DONE")):
