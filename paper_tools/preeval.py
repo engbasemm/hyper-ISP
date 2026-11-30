@@ -55,7 +55,7 @@ def make_split(k=5, fold=0, seed=0):
 
 
 def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None, dataset="lod",
-                start_rho=None):
+                start_rho=None, frozen=False):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"] if dataset == "lod" else PASCAL[dataset])
     if dataset != "lod":
@@ -102,6 +102,8 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         imps = cfg.get("custom_imports", dict(imports=[], allow_failed_imports=False))
         imps["imports"] = list(imps["imports"]) + ["mmdet.datasets.transforms.raw_quant"]
         cfg.custom_imports = imps
+    if frozen:                                                                # frozen backbone (Dr. RAW's setting): stem and all four
+        cfg.model.backbone.frozen_stages = 4                                  # ResNet stages fixed; front end, adapters, neck, head train
     if native:                                                                # rate study: compand + quantise at native resolution
         nb, nmu, ncurve = native
         q = dict(type="CompandQuantise", bits=nb, mu=nmu, curve=ncurve, full=65535.0 if bits == 16 else 255.0)
@@ -135,7 +137,7 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     ntag = (f"_n{native[0]}mu{native[1]:g}" if native[2] == "mulaw" else f"_n{native[0]}{native[2]}") if native else ""
     ntag += f"_rho{start_rho:g}" if start_rho is not None else ""
     dtag = "" if dataset == "lod" else f"_{dataset}"
-    name = f"{method}{dtag}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
+    name = f"{method}{dtag}{'_frz' if frozen else ''}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
     p = os.path.join(cfg.work_dir, "config.py")
@@ -171,6 +173,7 @@ def main():
     ap.add_argument("--backbone", choices=["r50", "swin_t"], default="r50")
     ap.add_argument("--lr-decay", action="store_true", help="step decay x0.1 at 2/3 and 11/12 of the schedule (review M3)")
     ap.add_argument("--dataset", choices=["lod"] + sorted(PASCAL), default="lod")
+    ap.add_argument("--frozen", action="store_true", help="freeze the ResNet stem and stages (Dr. RAW's frozen-backbone setting)")
     ap.add_argument("--init-json", default=None, help="muZone starting values chosen by tune_init.py (chosen_init.json)")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
@@ -194,7 +197,7 @@ def main():
             nat = (int(mm.group(1)), float(mm.group(2) or 0.0), mm.group(3) or "mulaw")
         srho = next((float(x[3:]) for x in parts[2:] if x.startswith("rho")), None)   # spec ...:rho<value>: starting rho
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat,
-                              dataset=g.dataset, start_rho=srho)
+                              dataset=g.dataset, start_rho=srho, frozen=g.frozen)
         if g.init_json and m in ("muzone", "muzone_s"):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}

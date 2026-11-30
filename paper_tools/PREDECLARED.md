@@ -42,3 +42,10 @@ Holm over the 8 contrasts. Seed 0 at 4 bits was seen before this was written; it
 ## Family C: PASCAL RAW (as distributed, 8-bit; low, normal, over-exposed; seeds 0-2)
 Per condition: muZone-S against RAW-Adapter, muZone-S against no front end, no front end against RAW-Adapter. Holm over 9.
 PASCAL RAW is distributed at 8 bits, so it cannot test any bit-depth claim.
+
+## Family D: frozen backbone (Dr. RAW's setting), declared before launch (30 Nov 2026), LOD ResNet-50, 16-bit, seeds 0-2
+ResNet stem and all four stages frozen (frozen_stages = 4, BatchNorm statistics frozen); the front end, RAW-Adapter's adapters, the
+neck and the head train. Rows: no front end, RAW-Adapter, muZone-S, muZone.
+Contrasts (paired, two-sided): muZone-S vs no front end, muZone vs no front end, RAW-Adapter vs no front end, muZone-S vs
+RAW-Adapter. Holm over these 4. Interaction with the fine-tuned setting (does the front-end effect grow when the backbone is
+frozen?) is reported descriptively: difference of the paired differences with its 95 % CI, no test.
