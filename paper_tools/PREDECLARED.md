@@ -71,3 +71,8 @@ no frozen-backbone, codec, or PASCAL low seed-2 run has started).
 - Data-loader workers: families started before 1 Dec (A, B, C) keep 2 workers; D and E use 4. The worker count changes only the
   random-flip draws (cuDNN kernels are non-deterministic in every run anyway); stated in the paper.
 - Families D and E run in a second, parallel lane (machine lock bypassed, thermal guard on), as a measured throughput trial.
+
+## Amendment 3, 1 Dec 2026 ~01:00 (author): 4 data-loader workers in every lane
+Replaces the worker rule of amendment 2. Every run started from now on uses 4 workers; runs finished before used 2 (within
+families B and C seeds are therefore mixed). The worker count changes only the random-flip draws, not the data or the model;
+stated in the paper. Decided before any result of the affected runs existed.
