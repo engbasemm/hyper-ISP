@@ -30,6 +30,9 @@ LOD_TEST = os.path.join(HERE, "..", "data", "LOD_BMVC2021", "trainval", "val.txt
 SPLITS = os.path.join(HERE, "splits")
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 LOD_TRAIN = os.path.join(HERE, "..", "data", "LOD_BMVC2021", "trainval", "train.txt")
+# data-loader workers per job (default 2, the setting of every run up to 1 Dec 2026); a family keeps one value (it changes the
+# random-flip draws), set by run_queue.sh through the environment
+WORKERS = int(os.environ.get("PREEVAL_WORKERS", "2"))
 MUZONE_FULL = dict(colour=True, predictor=True, local=True, learned_dn=True)
 # PASCAL RAW as distributed (8-bit demosaiced PNG, three conditions). Common base for every method = RAW-Adapter's own config
 # (SGD, lr 1e-3, RetinaNet-R50), only the front end differs (the old Hyper-ISP PASCAL configs used AdamW: not comparable).
@@ -142,8 +145,8 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     ds.ann_file, ds.pipeline = tr, cfg.train_pipeline
     for dl in ("val_dataloader", "test_dataloader"):
         cfg[dl].dataset.ann_file, cfg[dl].dataset.pipeline = va, cfg.test_pipeline
-        cfg[dl].num_workers, cfg[dl].persistent_workers = 2, True
-    cfg.train_dataloader.num_workers, cfg.train_dataloader.persistent_workers = 2, True
+        cfg[dl].num_workers, cfg[dl].persistent_workers = WORKERS, True
+    cfg.train_dataloader.num_workers, cfg.train_dataloader.persistent_workers = WORKERS, True
     cfg.train_cfg.max_epochs, cfg.train_cfg.val_interval = epochs, 1
     if lr_decay:                                                              # review M3: step decay x0.1 at 2/3 and 11/12
         ms = [round(epochs * 2 / 3), round(epochs * 11 / 12)]               # of the schedule (12 epochs: 8 and 11)

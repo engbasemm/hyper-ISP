@@ -56,3 +56,18 @@ Written before seeds 1-2 of the mu = 3.63 rows at 4 bits were seen (4-bit seed 1
   is non-inferior to muZone-S at 16 bits (lower bound of the paired 95 % CI of the difference > -1.0 mAP).
   If they do not run, family B is the 4 contrasts at b = 4 and B2 its 4-bit part; Holm over those. The paper states this gate.
 - Order (no effect on any test): 4-bit rate study, frozen backbone (family D), PASCAL RAW, 4-bit extension, then the gated 6-bit rows.
+
+## Amendment 2, 1 Dec 2026 ~01:00 (author): reduced plan (26 runs), family E declared, parallel-lane trial
+Written before any result of the rows below existed (4-bit rate seeds 1-2 for mu = 3.63, muZone-S and RAW-Adapter not yet trained;
+no frozen-backbone, codec, or PASCAL low seed-2 run has started).
+- NOT RUN (dropped now, before any of their results exist): PASCAL normal and over-exposed; the B2 extension (log, gamma, knee,
+  learned mu through the quantiser); every 6-bit row (so the gate of amendment 1 no longer applies); frozen full muZone.
+  Families become: B = the 4 contrasts at b = 4; C = PASCAL low, 3 contrasts; D = 3 rows (no front end, RAW-Adapter, muZone-S),
+  contrasts muZone-S vs no front end, RAW-Adapter vs no front end, muZone-S vs RAW-Adapter, Holm over 3.
+- Family E (native-resolution learned sensor codec, muzone_codec.py, commit 8c53093; seeds 0-2): row muzone_s:16:c4L = per-channel
+  mu (3) + learned monotone curve (16 increments) + 4-bit quantiser at native resolution, resize inside the model, muZone-S receiver.
+  E1: against muZone-S at 16 bits, non-inferiority, delta = 1.0 mAP. E2: against mu = 3.63 (fixed) -> muZone-S at 4 bits, two-sided.
+  Holm over 2. Reported descriptively: the learned mu per channel and the learned curve.
+- Data-loader workers: families started before 1 Dec (A, B, C) keep 2 workers; D and E use 4. The worker count changes only the
+  random-flip draws (cuDNN kernels are non-deterministic in every run anyway); stated in the paper.
+- Families D and E run in a second, parallel lane (machine lock bypassed, thermal guard on), as a measured throughput trial.
