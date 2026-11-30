@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EVID = os.path.join(HERE, "..", "..", "paper_hyper_isp", "evidence")
 NAME = re.compile(r"^(?P<method>.+)_(?P<detector>retinanet|sparse_rcnn)_s(?P<seed>\d+)_e(?P<epochs>\d+)$")
 # runs_main (preeval.py --split test): <method>_<bits>bit[_q<b>]_test_s<seed>_e<epochs>; detector RetinaNet-R50
-NAME_MAIN = re.compile(r"^(?P<method>.+?)_(?P<bits>\d+)bit(?:_q(?P<q>\d+))?(?:_(?P<n>n\d+(?:mu[\d.]+|log|gamma|knee)))?(?:_(?P<rho>rho[\d.]+))?_test_s(?P<seed>\d+)_e(?P<epochs>\d+)d?$")
+NAME_MAIN = re.compile(r"^(?P<method>.+?)_(?P<bits>\d+)bit(?:_q(?P<q>\d+))?(?:_(?P<n>n\d+(?:mu[\d.]+|log|gamma|knee)))?(?:_(?P<c>c\d+L?))?(?:_(?P<rho>rho[\d.]+))?_test_s(?P<seed>\d+)_e(?P<epochs>\d+)d?$")
 VAL = re.compile(r"Epoch\(val\) \[(\d+)\].*?pascal_voc/mAP: ([0-9.]+)")
 
 
@@ -41,7 +41,7 @@ def main():
         m = NAME.match(os.path.basename(d))
         mm = NAME_MAIN.match(os.path.basename(d))
         if mm and os.path.isdir(d):                                         # runs_main naming: fold bits / quantisation into method
-            m = dict(method=f"{mm['method']}_{mm['bits']}bit" + (f"_q{mm['q']}" if mm["q"] else "") + (f"_{mm['n']}" if mm["n"] else "") + (f"_{mm['rho']}" if mm["rho"] else ""), detector="retinanet",
+            m = dict(method=f"{mm['method']}_{mm['bits']}bit" + (f"_q{mm['q']}" if mm["q"] else "") + (f"_{mm['n']}" if mm["n"] else "") + (f"_{mm['c']}" if mm["c"] else "") + (f"_{mm['rho']}" if mm["rho"] else ""), detector="retinanet",
                      seed=mm["seed"], epochs=mm["epochs"])
         if not m or not os.path.isdir(d):
             continue
