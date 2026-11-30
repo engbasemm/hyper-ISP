@@ -82,3 +82,17 @@ Recorded before any codec run has started (paper_tools/noise_vst.py, commit 9805
 on LOD training frames implies: green near linear (no Poisson part), blue mu ~ 3.2-3.5, red the strongest companding (mu ~ 4-11,
 least reliable channel). Prediction: the learned per-channel mu of muzone_s:16:c4L orders as mu_R > mu_B > mu_G, in each of the
 3 seeds. Descriptive check, no test: reported as "order holds in k of 3 seeds" with the learned values, whatever the outcome.
+
+## Amendment 5, 1 Dec 2026 ~01:20 (author): job 6, RAW-Adapter with its own recipe (family J), seeds 0-2
+Declared before any run. RAW-Adapter's LOD config as distributed (configs/LOD/R_Net_raw_adapter.py): 8-bit read (cv2 colour read,
+as the released checkpoint), 7 epochs, warm-up only (no step decay), batch 4, same data (train.txt x8). Only protocol changes:
+seed set explicitly, last epoch reported (the released checkpoint was a mid-training epoch chosen on the test list), 4 workers.
+Run spec: preeval raw_adapter:8 --epochs 7, no --lr-decay (name raw_adapter_8bit_test_s<seed>_e7).
+J1: RAW-Adapter own recipe against RAW-Adapter under our protocol (16-bit, 12 epochs + decay), paired seeds 0-2, two-sided.
+J2: no front end (our protocol) against RAW-Adapter own recipe, paired seeds 0-2, two-sided.  Holm over 2.
+Reported beside: the released checkpoint (59.9) and RAWild's re-run (60.8), both under their own evaluation.
+Correction to amendment 5, before any run: the job-6 config is built from RAW-Adapter's own config file (preeval --own-recipe;
+model and optimiser verified identical to configs/LOD/R_Net_raw_adapter.py), run name raw_adapter_own_8bit_test_s<seed>_e7.
+Recorded fact: our protocol trains every method with batch 8 (the base config), RAW-Adapter's recipe with batch 4 at the same
+learning rate (twice the updates per epoch). J1 therefore changes batch, bit depth and schedule together; it is not attributed
+to any one of them.

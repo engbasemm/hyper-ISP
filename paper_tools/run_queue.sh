@@ -47,6 +47,7 @@ for pass in 1 2; do
     log "pass $pass: lane A's list in parallel (claims keep A and C on different runs)"
     export PROTOCOL_PARALLEL_TEST=1
     run --seeds 0 1 2 --runs $R4
+    run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J): RAW-Adapter's own recipe
     run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
   elif [ "$LANE" = B ]; then
     log "pass $pass: frozen backbone, learned codec (parallel lane, 4 workers)"
@@ -55,6 +56,7 @@ for pass in 1 2; do
   else
     log "pass $pass: 4-bit rate study, PASCAL low, then frozen / codec left by lane B"
     run --seeds 0 1 2 --runs $R4
+    run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J): RAW-Adapter's own recipe
     run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
     new_families
   fi

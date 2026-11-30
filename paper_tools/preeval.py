@@ -60,9 +60,13 @@ def make_split(k=5, fold=0, seed=0):
 
 
 def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None, dataset="lod",
-                start_rho=None, frozen=False, codec=None):
+                start_rho=None, frozen=False, codec=None, own=False):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"] if dataset == "lod" else PASCAL[dataset])
+    if own:                                                                   # job 6: RAW-Adapter's LOD config as distributed
+        assert method == "raw_adapter" and dataset == "lod" and bits == 8 and not (qbits or native or codec or frozen)
+        cfg = Config.fromfile(protocol.RAW_ADAPTER_BACKBONE_FROM["retinanet"])  # its batch 4, 8-bit read, schedule; we set only
+                                                                              # seed, epochs, last epoch, workers, test list
     if dataset != "lod":
         assert bits == 8 and split == "test", "PASCAL RAW exists only as 8-bit files; official split only"
     base_bb = cfg.model.backbone
@@ -159,6 +163,7 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     ntag += f"_c{codec[0]}{'L' if codec[1] == 'learned' else ''}" if codec else ""
     ntag += f"_rho{start_rho:g}" if start_rho is not None else ""
     dtag = "" if dataset == "lod" else f"_{dataset}"
+    dtag += "_own" if own else ""
     name = f"{method}{dtag}{'_frz' if frozen else ''}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
@@ -194,11 +199,14 @@ def main():
     ap.add_argument("--split", choices=["fold0", "test"], default="fold0")
     ap.add_argument("--backbone", choices=["r50", "swin_t"], default="r50")
     ap.add_argument("--lr-decay", action="store_true", help="step decay x0.1 at 2/3 and 11/12 of the schedule (review M3)")
+    ap.add_argument("--own-recipe", action="store_true", help="job 6: start from RAW-Adapter's own LOD config (batch 4, 8-bit)")
+    ap.add_argument("--no-decay", action="store_true", help="overrides --lr-decay (job 6: RAW-Adapter's own recipe has warm-up only)")
     ap.add_argument("--dataset", choices=["lod"] + sorted(PASCAL), default="lod")
     ap.add_argument("--frozen", action="store_true", help="freeze the ResNet stem and stages (Dr. RAW's frozen-backbone setting)")
     ap.add_argument("--init-json", default=None, help="muZone starting values chosen by tune_init.py (chosen_init.json)")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
+    g.lr_decay = g.lr_decay and not g.no_decay
     if g.collect:
         return collect()
     out = OUT_TEST if g.split == "test" else OUT
@@ -223,7 +231,7 @@ def main():
             cod = (int(mm.group(1)), "learned" if mm.group(2) else "uniform")
         srho = next((float(x[3:]) for x in parts[2:] if x.startswith("rho")), None)   # spec ...:rho<value>: starting rho
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat,
-                              dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod)
+                              dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod, own=g.own_recipe)
         if g.init_json and (m in ("muzone", "muzone_s") or cod):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}
