@@ -16,6 +16,8 @@ Main runs (author's decision 28 Nov: short schedule for all comparisons, a few l
 Run spec  method:bits[:qB]  -- qB = 4-bit (etc.) quantisation: learned companded quantiser inside muzone / muzone_s,
 uniform quantisation of the input (QuantiseRAW) for direct and raw_adapter. muzone_s = MuZoneResNet with every extra off
 (numerically the 7-parameter core, tested in test_muzone.py).
+Spec method:16:cB[L] (muzone_s or direct receiver) = native-resolution learned sensor codec (muzone_codec.py, test_codec.py):
+per-channel mu + b-bit quantiser at native resolution, the resize inside the model; L = learned monotone curve (2^b segments).
 """
 import argparse, glob, json, os, random, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -55,7 +57,7 @@ def make_split(k=5, fold=0, seed=0):
 
 
 def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None, dataset="lod",
-                start_rho=None, frozen=False):
+                start_rho=None, frozen=False, codec=None):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"] if dataset == "lod" else PASCAL[dataset])
     if dataset != "lod":
@@ -102,6 +104,22 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         imps = cfg.get("custom_imports", dict(imports=[], allow_failed_imports=False))
         imps["imports"] = list(imps["imports"]) + ["mmdet.datasets.transforms.raw_quant"]
         cfg.custom_imports = imps
+    if codec:                                                                 # native-resolution learned sensor codec
+        cb, clev = codec
+        assert dataset == "lod" and bits == 16 and backbone == "r50" and method in ("muzone_s", "direct") and not (qbits or native)
+        rs = next(t for t in cfg.train_pipeline if t["type"] == "Resize")
+        assert rs.get("keep_ratio") and next(t for t in cfg.test_pipeline if t["type"] == "Resize")["scale"] == rs["scale"]
+        cfg.model.backbone = dict(type="MuZoneCodecResNet", adapter={},
+                                  codec=dict(bits=cb, levels=clev, receiver=method, scale=tuple(rs["scale"])), **resnet)
+        dp = dict(cfg.model.data_preprocessor); dp.pop("pad_size_divisor", None)
+        cfg.model.data_preprocessor = dict(dp, type="NativeDetDataPreprocessor", model_pad=32)
+        dr = dict(type="DeferredResize", scale=tuple(rs["scale"]), keep_ratio=True)
+        tp = [t for t in cfg.train_pipeline if t["type"] != "Resize"]        # flip native image + native boxes, then rescale
+        tp.insert([t["type"] for t in tp].index("RandomFlip") + 1, dr)       # the boxes (DeferredResize docstring)
+        cfg.train_pipeline = tp
+        cfg.test_pipeline = [dr if t["type"] == "Resize" else t for t in cfg.test_pipeline]
+        cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_codec", "mmdet.datasets.transforms.native_resize"],
+                                  allow_failed_imports=False)
     if frozen:                                                                # frozen backbone (Dr. RAW's setting): stem and all four
         cfg.model.backbone.frozen_stages = 4                                  # ResNet stages fixed; front end, adapters, neck, head train
     if native:                                                                # rate study: compand + quantise at native resolution
@@ -135,6 +153,7 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
     tag = "test" if split == "test" else "f0"
     ntag = (f"_n{native[0]}mu{native[1]:g}" if native[2] == "mulaw" else f"_n{native[0]}{native[2]}") if native else ""
+    ntag += f"_c{codec[0]}{'L' if codec[1] == 'learned' else ''}" if codec else ""
     ntag += f"_rho{start_rho:g}" if start_rho is not None else ""
     dtag = "" if dataset == "lod" else f"_{dataset}"
     name = f"{method}{dtag}{'_frz' if frozen else ''}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
@@ -195,10 +214,14 @@ def main():
         if len(parts) > 2 and parts[2].startswith("n"):
             mm = re.match(r"n(\d+)(?:mu([\d.]+)|(log|gamma|knee))$", parts[2])
             nat = (int(mm.group(1)), float(mm.group(2) or 0.0), mm.group(3) or "mulaw")
+        cod = None                                                            # spec c<bits>[L], e.g. muzone_s:16:c4L
+        if len(parts) > 2 and parts[2].startswith("c"):
+            mm = re.match(r"c(\d+)(L?)$", parts[2])
+            cod = (int(mm.group(1)), "learned" if mm.group(2) else "uniform")
         srho = next((float(x[3:]) for x in parts[2:] if x.startswith("rho")), None)   # spec ...:rho<value>: starting rho
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat,
-                              dataset=g.dataset, start_rho=srho, frozen=g.frozen)
-        if g.init_json and m in ("muzone", "muzone_s"):                        # starting values chosen on a training fold
+                              dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod)
+        if g.init_json and (m in ("muzone", "muzone_s") or cod):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}
             c = Config.fromfile(p)
@@ -206,10 +229,15 @@ def main():
                 c.model.backbone.adapter = dict(c.model.backbone.adapter, **init)
             else:
                 c.model.backbone.adapter = dict(c.model.backbone.adapter, **init)
+            if cod:                                                              # the codec's mu is the sensor's: its start = init_rho
+                c.model.backbone.codec = dict(c.model.backbone.codec, init_rho=init["init_rho"])
             c.dump(p)
         if srho is not None:                                                  # a second starting value for rho (two-start test)
             from mmengine.config import Config
-            c = Config.fromfile(p); c.model.backbone.adapter = dict(c.model.backbone.adapter, init_rho=srho); c.dump(p)
+            c = Config.fromfile(p); c.model.backbone.adapter = dict(c.model.backbone.adapter, init_rho=srho)
+            if cod:
+                c.model.backbone.codec = dict(c.model.backbone.codec, init_rho=srho)
+            c.dump(p)
         OUT_ = out
         if os.path.exists(os.path.join(OUT_, name, "DONE")):
             log(f"{name}: already done"); continue
@@ -219,7 +247,7 @@ def main():
         except FileExistsError:
             log(f"{name}: claimed by another launcher, skipped"); continue
         if protocol.run(name, p, log) == 0:
-            open(os.path.join(OUT_, name, "DONE"), "w").write(json.dumps({"method": m, "bits": b, "quant_bits": qb,
+            open(os.path.join(OUT_, name, "DONE"), "w").write(json.dumps({"method": m, "bits": b, "quant_bits": qb, "codec": cod,
                                                                            "epochs": g.epochs, "seed": seed, "split": g.split}))
         if g.split == "fold0":
             collect()
