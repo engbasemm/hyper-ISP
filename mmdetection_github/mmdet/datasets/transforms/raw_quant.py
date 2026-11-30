@@ -31,16 +31,30 @@ class CompandQuantise(BaseTransform):
     2^b companded codes, scaled back to `full` so the usual normalisation (std = full) gives codes in [0, 1]. The rate is exactly b
     bits per pixel; the compander is a fixed curve, as in a sensor (a learned mu is learned elsewhere and then fixed here)."""
 
-    def __init__(self, bits, mu=0.0, full=65535.0):
-        self.bits, self.mu, self.full = int(bits), float(mu), float(full)
+    # other fixed sensor curves (review v3.5, item 8.3), parameters fixed before any run (PREDECLARED.md):
+    #   log   : y = log2(max(x, 2^-16) * 2^16) / 16             (pure logarithm over the 16-bit range)
+    #   gamma : y = x^(1/2.2)                                      (display-style power law)
+    #   knee  : slope 8 up to x = 1/16, which fills the lower half of the codes; linear above (sensor knee)
+    CURVES = ("mulaw", "log", "gamma", "knee")
+
+    def __init__(self, bits, mu=0.0, full=65535.0, curve="mulaw"):
+        assert curve in self.CURVES, curve
+        self.bits, self.mu, self.full, self.curve = int(bits), float(mu), float(full), curve
 
     def transform(self, results):
         x = np.clip(results["img"].astype(np.float32) / self.full, 0.0, 1.0)
-        if self.mu > 0:
+        if self.curve == "log":
+            x = np.log2(np.maximum(x, 2.0 ** -16) * 2.0 ** 16) / 16.0
+        elif self.curve == "gamma":
+            x = np.power(x, 1.0 / 2.2)
+        elif self.curve == "knee":
+            k, h = 1.0 / 16.0, 0.5
+            x = np.where(x < k, x / k * h, h + (x - k) / (1.0 - k) * (1.0 - h))
+        elif self.mu > 0:
             x = np.log1p(self.mu * x) / np.log1p(self.mu)
         levels = float(2 ** self.bits - 1)
         results["img"] = (np.round(x * levels) / levels * self.full).astype(np.float32)
         return results
 
     def __repr__(self):
-        return f"{self.__class__.__name__}(bits={self.bits}, mu={self.mu}, full={self.full})"
+        return f"{self.__class__.__name__}(bits={self.bits}, mu={self.mu}, full={self.full}, curve={self.curve})"

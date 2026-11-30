@@ -1,6 +1,6 @@
 # Pre-declared analysis for the runs still to finish (written 30 Nov 2026, before they finish)
 
-Status: **DRAFT. The margins marked PROPOSED wait for the authors' confirmation.** The git history of this file is the record
+Status: **fixed 30 Nov 2026 (margin confirmed by the author: delta = 1.0 mAP).** The git history of this file is the record
 of what was fixed and when. Any later change is a visible amendment and is reported as one.
 
 ## Results already seen when this was written (so not pre-declared)
@@ -18,18 +18,26 @@ Claims about these are reported as observed, not as tests of a hypothesis fixed 
 ## Family A: LOD main comparison (paper_tools/stats_family.py, 8 contrasts)
 LOD ResNet-50: no front end, muZone-S and muZone each against RAW-Adapter; muZone-S and muZone against no front end.
 Swin-T: muZone-S and muZone against no front end; muZone-S against muZone.
-- Final n: ResNet-50 = 5 seeds for every row (seeds 3-4 for RAW-Adapter and muZone to be run, if approved); Swin-T = 3 seeds.
+- Final n: ResNet-50 = 5 seeds for every row (seeds 3-4 for RAW-Adapter and muZone queued 30 Nov); Swin-T = 3 seeds.
+- RAW-Adapter is not re-trained with its own recipe (author's decision); the paper discloses the gap to its released
+  checkpoint and to RAWild's re-run instead.
 - No more seeds are added after the final n, whatever the result.
 
 ## Family B: rate study at the sensor (LOD, 4 and 6 bits per colour sample, seeds 0-2)
 For each bit depth b in {4, 6}:
-1. muZone-S on the mu = 3.63 codes against muZone-S at 16 bits: non-inferiority, delta = 1.0 mAP (PROPOSED).
+1. muZone-S on the mu = 3.63 codes against muZone-S at 16 bits: non-inferiority, delta = 1.0 mAP.
 2. No front end on the mu = 3.63 codes against no front end on linear codes: two-sided.
 3. No front end on the mu = 3.63 codes against no front end on the mu = 37 codes: two-sided.
 4. muZone-S on the mu = 3.63 codes against RAW-Adapter on linear codes: two-sided.
 Holm over the 8 contrasts. Seed 0 at 4 bits was seen before this was written; it is disclosed as such.
-Further arms (mu learned through the quantiser from two starts; log, gamma and knee curves) form an extension of family B,
-declared before they are launched.
+### Family B2: extension, declared before launch (30 Nov 2026), seeds 0-2, 4 and 6 bits
+- Fixed sensor curves at native resolution, no front end: log (y = log2(max(x, 2^-16) 2^16) / 16), gamma (y = x^(1/2.2)),
+  knee (slope 8 up to x = 1/16, filling the lower half of the codes; linear above). Parameters fixed in raw_quant.py before any run.
+  Contrasts: each curve against linear coding and against the mu = 3.63 codes (6 per bit depth, 12 in all); Holm over B and B2 together.
+- mu learned through the quantiser (end-to-end quantised mode, straight-through estimator), muZone-S, two starts:
+  rho = 1.3 (mu 3.67, the screened start) and rho = 3.611 (mu 37). This mode quantises inside the model AFTER resizing, so its mAP is
+  not compared with the native-resolution rows. Declared outcomes: the final mu of each start (do the two starts meet?), and
+  mAP of the two starts against each other (two-sided). Reported as descriptive outside these.
 
 ## Family C: PASCAL RAW (as distributed, 8-bit; low, normal, over-exposed; seeds 0-2)
 Per condition: muZone-S against RAW-Adapter, muZone-S against no front end, no front end against RAW-Adapter. Holm over 9.
