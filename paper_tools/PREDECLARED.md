@@ -49,3 +49,10 @@ neck and the head train. Rows: no front end, RAW-Adapter, muZone-S, muZone.
 Contrasts (paired, two-sided): muZone-S vs no front end, muZone vs no front end, RAW-Adapter vs no front end, muZone-S vs
 RAW-Adapter. Holm over these 4. Interaction with the fine-tuned setting (does the front-end effect grow when the backbone is
 frozen?) is reported descriptively: difference of the paired differences with its 95 % CI, no test.
+
+## Amendment, 1 Dec 2026 00:30 (author): 6-bit rows gated on the 4-bit result; queue order changed
+Written before seeds 1-2 of the mu = 3.63 rows at 4 bits were seen (4-bit seed 1 seen so far: linear 56.8, mu = 255 56.4).
+- The 6-bit rows of family B and of B2 run only if, at 4 bits over seeds 0-2, contrast B1 holds: muZone-S on the mu = 3.63 codes
+  is non-inferior to muZone-S at 16 bits (lower bound of the paired 95 % CI of the difference > -1.0 mAP).
+  If they do not run, family B is the 4 contrasts at b = 4 and B2 its 4-bit part; Holm over those. The paper states this gate.
+- Order (no effect on any test): 4-bit rate study, frozen backbone (family D), PASCAL RAW, 4-bit extension, then the gated 6-bit rows.
