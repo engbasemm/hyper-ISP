@@ -76,3 +76,9 @@ no frozen-backbone, codec, or PASCAL low seed-2 run has started).
 Replaces the worker rule of amendment 2. Every run started from now on uses 4 workers; runs finished before used 2 (within
 families B and C seeds are therefore mixed). The worker count changes only the random-flip draws, not the data or the model;
 stated in the paper. Decided before any result of the affected runs existed.
+
+## Amendment 4, 1 Dec 2026 ~01:15 (author): prediction for the codec's per-channel mu (family E), from the noise analysis
+Recorded before any codec run has started (paper_tools/noise_vst.py, commit 9805533, evidence/noise_vst.txt). Within-image noise
+on LOD training frames implies: green near linear (no Poisson part), blue mu ~ 3.2-3.5, red the strongest companding (mu ~ 4-11,
+least reliable channel). Prediction: the learned per-channel mu of muzone_s:16:c4L orders as mu_R > mu_B > mu_G, in each of the
+3 seeds. Descriptive check, no test: reported as "order holds in k of 3 seeds" with the learned values, whatever the outcome.
