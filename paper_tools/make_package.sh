@@ -28,7 +28,7 @@ cp "$REV/preview/titlepage_build/titlepage.pdf" "$OUT/muZone_titlepage_v$V.pdf"
 # LaTeX sources (author request, 29 Nov): manuscript, supplementary, title page, bibliography, generated tables, figures, build tools
 SRC="$OUT/latex_sources"; rm -rf "$SRC"; mkdir -p "$SRC/generated" "$SRC/figures" "$SRC/preview"
 cp "$REV"/{main.tex,supplementary.tex,titlepage.tex,main.bib,make_tables.py} "$SRC/"
-cp "$REV"/generated/*.tex "$SRC/generated/"; cp "$REV"/figures/*.pdf "$SRC/figures/"
+cp "$REV"/generated/*.tex "$SRC/generated/"; cp "$REV"/figures/*.pdf "$REV"/figures/*.tex "$SRC/figures/"
 cp "$REV"/preview/{build_preview.py,preview_shim.tex} "$SRC/preview/"
 cat > "$SRC/README_build.txt" <<'TXT'
 Build
