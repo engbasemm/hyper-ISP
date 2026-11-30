@@ -34,10 +34,11 @@ R4="direct:16:n4mu0 direct:16:n4mu255 direct:16:n4mu37 direct:16:n4mu3.63 muzone
 R6="${R4//n4mu/n6mu}"
 EXT="muzone_s:16:q4 muzone_s:16:q4:rho3.611 direct:16:n4log direct:16:n4gamma direct:16:n4knee muzone_s:16:q6 muzone_s:16:q6:rho3.611 direct:16:n6log direct:16:n6gamma direct:16:n6knee"
 for pass in 1 2; do
-  log "pass $pass: seeds 3-4 (RAW-Adapter, muZone), 4-bit rate study, PASCAL RAW, 6-bit rate study, rate extension"
+  log "pass $pass: seeds 3-4 (RAW-Adapter, muZone), 4-bit rate study, PASCAL RAW, frozen backbone, 6-bit rate study, rate extension"
   run --seeds 3 4 --runs raw_adapter:16 muzone:16
   run --seeds 0 1 2 --runs $R4
   for ds in pascal_low pascal_normal pascal_oe; do run --dataset $ds --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8; done
+  run --frozen --seeds 0 1 2 --runs direct:16 raw_adapter:16 muzone_s:16 muzone:16      # family D (PREDECLARED.md)
   run --seeds 0 1 2 --runs $R6
   run --seeds 0 1 2 --runs $EXT
 done
