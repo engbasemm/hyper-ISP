@@ -54,7 +54,8 @@ for pass in 1 2; do
     export PROTOCOL_PARALLEL_TEST=1
     new_families
   else
-    log "pass $pass: 4-bit rate study, PASCAL low, then frozen / codec left by lane B"
+    log "pass $pass: codec first (1 Dec 16:30: lane B ended), 4-bit rate study, job 6, PASCAL low, then frozen left"
+    run4 --seeds 0 1 2 --runs muzone_s:16:c4L                                    # family E first (author: priority after the pilot)
     run --seeds 0 1 2 --runs $R4
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J): RAW-Adapter's own recipe
     run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
