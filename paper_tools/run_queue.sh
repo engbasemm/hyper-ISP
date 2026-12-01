@@ -78,10 +78,15 @@ for pass in 1 2; do
   if [ "$LANE" = C ]; then                                    # lane B's follow-up: lane A's list in parallel
     log "pass $pass: lane A's list in parallel (claims keep A and C on different runs)"
     export PROTOCOL_PARALLEL_TEST=1
-    pilot_d2; pilot_d; family_choice; amend7; family_choice                                                    # amendment 7 first (author, 1 Dec ~21:45)
-    run --seeds 0 1 2 --runs $R4
-    run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J): RAW-Adapter's own recipe
+    # 2 Dec ~01:20 (author): lane A trains the chosen test family (H or H2); lane C trains every other declared run
+    pilot_d2; pilot_d; family_g                                # pilots (claims share them with lane A); G only if its pilot passed
+    run --seeds 0 1 2 --runs raw_adapter:16:n4mu3.63            # family K
+    run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J) seeds 1-2
+    run4 --seeds 0 1 2 --runs muzone_s:16:c4L                   # family E (codec) seeds 1-2
+    run --seeds 0 1 2 --runs $R4                                # rate leftovers (incl. deferred RAW-Adapter linear s2)
     run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
+    new_families                                                # frozen leftovers (incl. deferred muZone-S frozen s2)
+    family_choice                                               # only if lane A has not done it
   elif [ "$LANE" = B ]; then
     log "pass $pass: frozen backbone, learned codec (parallel lane, 4 workers)"
     export PROTOCOL_PARALLEL_TEST=1
@@ -90,7 +95,7 @@ for pass in 1 2; do
     log "pass $pass: family F if the pilot passed, job 6, codec (lane C runs it from ~18:00), 4-bit rate study, PASCAL low, frozen left"
     if r=$($PY "$TOOLS/pilot_rule.py"); then log "pilot rule: $r -> family F first"; run4 --frozen --seeds 0 1 2 --runs muzone:16
     else log "pilot rule: $r -> no family F"; fi
-    pilot_d2; pilot_d; family_choice; amend7; family_choice                                                    # amendment 7 (author, 1 Dec ~21:45): muZone-F pilot, family G, family K
+    pilot_d2; pilot_d; family_choice; family_g; run --seeds 0 1 2 --runs raw_adapter:16:n4mu3.63; family_choice   # 2 Dec ~01:20: lane A = chosen test family first
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 seeds left by lane C
     run4 --seeds 0 1 2 --runs muzone_s:16:c4L                                    # family E (author 1 Dec: ahead of the rate leftovers)
     run --seeds 0 1 2 --runs $R4

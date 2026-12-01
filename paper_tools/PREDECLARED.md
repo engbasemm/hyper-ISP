@@ -156,3 +156,6 @@ in parallel with D's (lane A, after muZone-F's pilot), not only if D fails. Both
 Choice of the test family (paper_tools/pilot_choice.py): both pass -> H2 only if muzone_d2 beats muzone_d by >= 1.0 mAP on fold0,
 otherwise H (fewer parameters); one passes -> its family; neither -> no test family. Exactly one of H / H2 is run on the test split.
 The D control (direct_d) runs after the D2 pilot.
+Queue note (2 Dec 2026, ~01:20, author): lane A trains the chosen test family (H or H2) alone; lane C trains every other declared
+run. The muZone-F control (direct_f, fold0), pre-empted at epoch ~6 for the muZone-D pilot, is NOT re-run: its only purpose was the
+attribution within family G, and family G runs only if its pilot passes. Reported as stopped, with its partial curve.
