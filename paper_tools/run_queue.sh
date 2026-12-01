@@ -54,7 +54,9 @@ for pass in 1 2; do
     export PROTOCOL_PARALLEL_TEST=1
     new_families
   else
-    log "pass $pass: job 6, codec (lane C runs it from ~18:00), 4-bit rate study, PASCAL low, then frozen left"
+    log "pass $pass: family F if the pilot passed, job 6, codec (lane C runs it from ~18:00), 4-bit rate study, PASCAL low, frozen left"
+    if r=$($PY "$TOOLS/pilot_rule.py"); then log "pilot rule: $r -> family F first"; run4 --frozen --seeds 0 1 2 --runs muzone:16
+    else log "pilot rule: $r -> no family F"; fi
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 seeds left by lane C
     run4 --seeds 0 1 2 --runs muzone_s:16:c4L                                    # family E (author 1 Dec: ahead of the rate leftovers)
     run --seeds 0 1 2 --runs $R4
