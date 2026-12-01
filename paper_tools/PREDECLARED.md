@@ -139,3 +139,15 @@ two-sided paired t. H2: muzone_d against direct_d, two-sided. Holm over 2. If H2
 side path and calibration, not to muZone's correction. muzone_d against muzone_f (G) reported descriptively.
 Queue: the muZone-D pilot runs first in both lanes once each lane's amendment-7 pilot run is finished; then family H if it passes;
 then everything of amendment 7 (family G if its pilot passed, family K) and all earlier runs, unchanged.
+
+## Amendment 9 (2 Dec 2026, ~01:10, before any run it covers; the LAST architecture variant): muZone-D2 (pilot, family H2)
+Reason (author): improve muZone-D if it misses its rule. muZone-D2 (mmdet/models/backbones/muzone_dual2.py): muZone-F + the same side
+path, whose features give a PER-PIXEL scale and shift, h * (1 + tanh(G(e))) + B(e), on the outputs of stages 1-3 and halfway
+through stage 3 (after block 3 of 6), instead of D's additive projections. 206,193 trainable parameters (2.8x fewer than
+RAW-Adapter's adapters). Control direct_d2: the same without the muZone front end. Decided after seeing muZone-D's epoch-1 training
+loss only (no muZone-D validation value existed); stated in the paper.
+Pilot (fold0, frozen, seed 0, 12 epochs + decay): muzone_d2, run ONLY if muZone-D's pilot fails its rule (amendment 8).
+Decision rule, fixed now: family H2 runs on the test split only if muzone_d2 >= raw_adapter - 1.0 mAP on fold0.
+Family H2 (if run): muzone_d2 and direct_d2, frozen, seeds 0-2, test split. H2a: muzone_d2 against RAW-Adapter (frozen), two-sided;
+H2b: muzone_d2 against direct_d2, two-sided. Holm over 2. No further architecture variant will be tried after this one; the paper
+reports every variant tried (F, D, D2) with its validation result.

@@ -84,13 +84,15 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
             ad["quant_bits"] = qbits                                        # learned companded quantisation
         cfg.model.backbone = dict(type="MuZoneResNet", adapter=ad, **resnet)
         cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_adapter"], allow_failed_imports=False)
-    elif method in ("muzone_f", "direct_f", "muzone_d", "direct_d"):          # amendment 7: + per-stage feature calibration;
-        assert not qbits and backbone == "r50"                                # amendment 8 (_d): + side path into stages 1-3
-        ad = dict(MUZONE_FULL) if method.startswith("muzone") else dict(identity=True)
-        dual = method.endswith("_d")
-        cfg.model.backbone = dict(type="MuZoneDualResNet" if dual else "MuZoneFiLMResNet", adapter=ad, **resnet)
+    elif method in ("muzone_f", "direct_f", "muzone_d", "direct_d", "muzone_d2", "direct_d2"):  # amendment 7: + per-stage
+        assert not qbits and backbone == "r50"                                # calibration; 8 (_d): + side path; 9 (_d2): spatial
+        ad = dict(MUZONE_FULL) if method.startswith("muzone") else dict(identity=True)   # modulation from the side path
+        kind = method.split("_", 1)[1]
+        cfg.model.backbone = dict(type={"f": "MuZoneFiLMResNet", "d": "MuZoneDualResNet", "d2": "MuZoneDual2ResNet"}[kind],
+                                  adapter=ad, **resnet)
         cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_adapter", "mmdet.models.backbones.muzone_film"] +
-                                  (["mmdet.models.backbones.muzone_dual"] if dual else []), allow_failed_imports=False)
+                                  (["mmdet.models.backbones.muzone_dual"] if kind in ("d", "d2") else []) +
+                                  (["mmdet.models.backbones.muzone_dual2"] if kind == "d2" else []), allow_failed_imports=False)
     elif method != "hyper_isp":
         raise ValueError(method)
     if backbone == "swin_t":                                                  # same detector; Swin-T backbone, its standard optimiser
@@ -239,7 +241,7 @@ def main():
         srho = next((float(x[3:]) for x in parts[2:] if x.startswith("rho")), None)   # spec ...:rho<value>: starting rho
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat,
                               dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod, own=g.own_recipe)
-        if g.init_json and (m in ("muzone", "muzone_s", "muzone_f", "muzone_d") or cod):                        # starting values chosen on a training fold
+        if g.init_json and (m in ("muzone", "muzone_s", "muzone_f", "muzone_d", "muzone_d2") or cod):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}
             c = Config.fromfile(p)
