@@ -105,3 +105,20 @@ Decision rule, fixed now: run family F on the test split only if full muZone exc
 Family F (if run): muzone frozen, seeds 0-2, test split. F1 full muZone vs muZone-S (frozen); F2 full muZone vs RAW-Adapter (frozen).
 Paired t-test over seeds 0-2, Holm over 2. Fraction of the RAW-Adapter gap closed, (F - S) / (RA - S), reported descriptively.
 Queue: the pilot runs in lane A before job 6; job 6, codec and all other declared runs are unchanged.
+
+## Amendment 7 (1 Dec 2026, ~21:45, before any run it covers): 4-bit RAW-Adapter with the mu coding (family K); muZone-F (pilot, family G)
+Reason (author): look for a real advantage. Family F's first test seed (epoch 9) showed full muZone only ~1 mAP above muZone-S and
+~11 below RAW-Adapter with the backbone frozen; at 4 bits, mu = 3.63 -> muZone-S led linear -> RAW-Adapter by +4.6 / +4.1 (seeds 0, 1),
+but RAW-Adapter was never given the mu coding. Both additions were decided after those values were seen; this is stated in the paper.
+Family K (test split, seeds 0-2, 12 epochs + decay): raw_adapter:16:n4mu3.63 (RAW-Adapter behind the same native-resolution
+mu = 3.63, 4-bit coding as the family B rows). K1: mu = 3.63 -> muZone-S against mu = 3.63 -> RAW-Adapter (equal coding), two-sided.
+K2: mu = 3.63 -> RAW-Adapter against linear -> RAW-Adapter, two-sided. Paired t-test, Holm over 2.
+muZone-F (mmdet/models/backbones/muzone_film.py): full muZone + a per-channel scale and shift after each ResNet stage
+(zero-initialised; 7,680 scalars; 22,521 trainable front-end parameters). Control direct_f: the same calibration, no front end.
+Pilot (design step, validation split fold0 only, frozen backbone, seed 0, 12 epochs + decay): raw_adapter, muzone_f, direct_f.
+Decision rule, fixed now: family G runs on the test split only if muzone_f >= raw_adapter - 2.0 mAP on fold0.
+Family G (if run): muzone_f and direct_f, frozen, seeds 0-2, test split. G1: muzone_f against RAW-Adapter (frozen; family D's runs),
+non-inferiority, delta = 2.0 mAP, one-sided paired t at 0.05. G2: muzone_f against direct_f, two-sided. Holm over 2.
+If G2 is not significant, the paper attributes any gain to the feature calibration, not to muZone.
+Queue: the pilot runs first in both lanes (lane C after family F seed 1, lane A after seed 2), then family G if it passes, then
+family K, then every run declared before (job 6 seeds 1-2, codec seeds 1-2, rate leftovers, PASCAL low, deferred runs) unchanged.
