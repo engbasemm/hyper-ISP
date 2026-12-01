@@ -28,6 +28,34 @@ from mmdet.models.backbones.muzone_adapter import MuZoneAdapter
 from mmdet.models.data_preprocessors import DetDataPreprocessor
 
 
+class _PiecewiseLinear(torch.autograd.Function):
+    """g(y) = sum_{i<j} d_i + frac d_j with t = clamp(y, 0, 1) K, j = min(floor(t), K - 1), frac = t - j; d >= 0 sums to 1.
+    Backward: dg/dy = K d_j inside [0, 1] (0 outside, as clamp); dg/dd_k = clamp(t - k, 0, 1)."""
+
+    @staticmethod
+    def forward(ctx, y, d):
+        k = d.numel()
+        t = torch.clamp(y, 0.0, 1.0) * k
+        j = torch.clamp(t.floor(), 0, k - 1)
+        v = torch.cat([d.new_zeros(1), torch.cumsum(d, 0)])
+        jl = j.long()
+        ctx.save_for_backward(y, d)
+        return v[jl] + (t - j) * d[jl]
+
+    @staticmethod
+    def backward(ctx, g):
+        y, d = ctx.saved_tensors
+        k = d.numel()
+        t = torch.clamp(y, 0.0, 1.0) * k
+        gy = gd = None
+        if ctx.needs_input_grad[0]:
+            jl = torch.clamp(t.floor(), 0, k - 1).long()
+            gy = g * (k * d[jl]) * ((y >= 0) & (y <= 1)).to(g.dtype)
+        if ctx.needs_input_grad[1]:
+            gd = torch.stack([(g * torch.clamp(t - i, 0.0, 1.0)).sum() for i in range(k)])
+        return gy, gd
+
+
 class SensorCodec(nn.Module):
     """Sensor side: per-channel mu-law, optional learned monotone curve, b-bit quantiser (STE). Trainable: 3 rho (+ 2^b increments)."""
 
@@ -45,14 +73,11 @@ class SensorCodec(nn.Module):
 
     def curve(self, y):
         """g: piecewise linear through (j / K, v_j), v = [0, cumsum(softplus(inc)) / sum]; monotone, g(0) = 0, g(1) = 1."""
-        k = self.inc.numel()
+        # Same function as before (table lookup v[j] + frac d[j], d = normalised segment heights), with a hand-written backward:
+        # autograd's backward of the lookup scatter-adds every pixel into K+1 entries (~1.7 s per batch at native resolution);
+        # here the gradient for d is K reductions and the one for y a gather (1 Dec 2026; checked in test_codec.py).
         s = F.softplus(self.inc)
-        v = torch.cat([s.new_zeros(1), torch.cumsum(s, 0) / s.sum()])
-        t = torch.clamp(y, 0.0, 1.0) * k
-        j = torch.clamp(t.floor(), 0, k - 1)
-        frac = t - j
-        j = j.long()
-        return v[j] + frac * (v[j + 1] - v[j])
+        return _PiecewiseLinear.apply(y, s / s.sum())
 
     def forward(self, x):
         mu = self.mu().view(1, -1, 1, 1)
