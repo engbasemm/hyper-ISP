@@ -122,3 +122,20 @@ non-inferiority, delta = 2.0 mAP, one-sided paired t at 0.05. G2: muzone_f again
 If G2 is not significant, the paper attributes any gain to the feature calibration, not to muZone.
 Queue: the pilot runs first in both lanes (lane C after family F seed 1, lane A after seed 2), then family G if it passes, then
 family K, then every run declared before (job 6 seeds 1-2, codec seeds 1-2, rate leftovers, PASCAL low, deferred runs) unchanged.
+
+## Amendment 8 (2 Dec 2026, ~00:55, before any run it covers): muZone-D, correct and add (pilot, family H)
+Reason (author): the feature-statistics diagnostic (feature_stats.py, evidence/feature_stats_partial.txt; fold-0 validation images,
+pilot checkpoints) showed that muZone brings the frozen backbone's features closer to their ImageNet statistics at every stage,
+while RAW-Adapter does not (stage 4 moves further away; CKA with muZone ~0.5 at stages 1-2) and scores ~10 mAP higher on fold 0:
+its gain comes from added information (model-level adapters), not from correction. Decided after seeing the fold-0 values of
+RAW-Adapter, muZone-S and full muZone (frozen) and muZone-F up to epoch 7; stated in the paper.
+muZone-D (mmdet/models/backbones/muzone_dual.py): muZone-F + a side path (log linear RAW, muZone output, 4 zone masks -> 4 strided
+convs -> zero-initialised 1x1 projections) added to the outputs of stages 1-3; 87,665 trainable parameters (6.6x fewer than
+RAW-Adapter's adapters). Control direct_d: the same side path and calibration, no front end.
+Pilot (fold0 only, frozen backbone, seed 0, 12 epochs + decay): muzone_d, direct_d (RAW-Adapter's fold-0 run of amendment 7 is the
+reference). Decision rule, fixed now: family H runs on the test split only if muzone_d >= raw_adapter - 1.0 mAP on fold0.
+Family H (if run): muzone_d and direct_d, frozen, seeds 0-2, test split. H1: muzone_d against RAW-Adapter (frozen, family D's runs),
+two-sided paired t. H2: muzone_d against direct_d, two-sided. Holm over 2. If H2 is not significant, the gain is attributed to the
+side path and calibration, not to muZone's correction. muzone_d against muzone_f (G) reported descriptively.
+Queue: the muZone-D pilot runs first in both lanes once each lane's amendment-7 pilot run is finished; then family H if it passes;
+then everything of amendment 7 (family G if its pilot passed, family K) and all earlier runs, unchanged.
