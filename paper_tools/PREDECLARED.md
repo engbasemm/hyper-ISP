@@ -151,3 +151,8 @@ Decision rule, fixed now: family H2 runs on the test split only if muzone_d2 >= 
 Family H2 (if run): muzone_d2 and direct_d2, frozen, seeds 0-2, test split. H2a: muzone_d2 against RAW-Adapter (frozen), two-sided;
 H2b: muzone_d2 against direct_d2, two-sided. Holm over 2. No further architecture variant will be tried after this one; the paper
 reports every variant tried (F, D, D2) with its validation result.
+Revision of amendment 9 (2 Dec 2026, ~01:12; muZone-D had one validation epoch, 8.9, no value near the rule): the D2 pilot runs NOW,
+in parallel with D's (lane A, after muZone-F's pilot), not only if D fails. Both pilots keep the rule >= RAW-Adapter - 1.0 on fold0.
+Choice of the test family (paper_tools/pilot_choice.py): both pass -> H2 only if muzone_d2 beats muzone_d by >= 1.0 mAP on fold0,
+otherwise H (fewer parameters); one passes -> its family; neither -> no test family. Exactly one of H / H2 is run on the test split.
+The D control (direct_d) runs after the D2 pilot.

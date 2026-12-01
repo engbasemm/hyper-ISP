@@ -10,6 +10,7 @@
 # 1 Dec ~21:45 (author, amendment 7): both lanes first run the muZone-F pilot, family G if it passes, family K.
 # 2 Dec ~00:55 (author, amendment 8): muZone-D pilot and family H come first, then amendment 7, then H re-checked.
 # 2 Dec ~01:10 (author, amendment 9): muZone-D2 pilot (only if D failed) and family H2 after amendment 8.
+# 2 Dec ~01:12 (author, amendment 9 revised): D2 pilot runs in parallel with D (not only if D fails); pilot_choice.py picks H / H2.
 # Start: setsid nohup bash paper_tools/run_queue.sh A|B|C [PID_TO_WAIT_FOR [LAUNCHER_PIDS_TO_STOP...]] > runs_main/queueX.log 2>&1 &
 set -u
 TOOLS="$(cd "$(dirname "$0")" && pwd)"; cd "$TOOLS/../mmdetection_github"
@@ -63,12 +64,21 @@ amend9() {                                                    # amendment 9: D2 
   $PY "$TOOLS/pilot_rule_h.py" > /dev/null; [ $? -eq 1 ] || return 0
   release_stale; PREEVAL_WORKERS=4 nice -n 10 $PY ../paper_tools/preeval.py --split fold0 --epochs 12 --lr-decay --init-json "$INIT" --frozen --seeds 0 --runs muzone_d2:16; family_h2
 }
+pilot_d2() { release_stale; PREEVAL_WORKERS=4 nice -n 10 $PY ../paper_tools/preeval.py --split fold0 --epochs 12 --lr-decay --init-json "$INIT" --frozen --seeds 0 --runs muzone_d2:16; }
+pilot_d()  { release_stale; PREEVAL_WORKERS=4 nice -n 10 $PY ../paper_tools/preeval.py --split fold0 --epochs 12 --lr-decay --init-json "$INIT" --frozen --seeds 0 --runs muzone_d:16 direct_d:16; }
+family_choice() {                                             # amendment 9 (revised): H, H2 or none, from both pilots
+  r=$($PY "$TOOLS/pilot_choice.py"); case "$r" in
+    H2*) log "pilot choice: $r -> family H2"; run4 --frozen --seeds 0 1 2 --runs muzone_d2:16 direct_d2:16 ;;
+    H*)  log "pilot choice: $r -> family H";  run4 --frozen --seeds 0 1 2 --runs muzone_d:16 direct_d:16 ;;
+    *)   log "pilot choice: $r -> no test family (now)" ;;
+  esac
+}
 R4="direct:16:n4mu0 direct:16:n4mu255 direct:16:n4mu37 direct:16:n4mu3.63 muzone_s:16:n4mu3.63 raw_adapter:16:n4mu0"
 for pass in 1 2; do
   if [ "$LANE" = C ]; then                                    # lane B's follow-up: lane A's list in parallel
     log "pass $pass: lane A's list in parallel (claims keep A and C on different runs)"
     export PROTOCOL_PARALLEL_TEST=1
-    amend8; amend9; amend7; family_h; family_h2                                                    # amendment 7 first (author, 1 Dec ~21:45)
+    pilot_d2; pilot_d; family_choice; amend7; family_choice                                                    # amendment 7 first (author, 1 Dec ~21:45)
     run --seeds 0 1 2 --runs $R4
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J): RAW-Adapter's own recipe
     run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
@@ -80,7 +90,7 @@ for pass in 1 2; do
     log "pass $pass: family F if the pilot passed, job 6, codec (lane C runs it from ~18:00), 4-bit rate study, PASCAL low, frozen left"
     if r=$($PY "$TOOLS/pilot_rule.py"); then log "pilot rule: $r -> family F first"; run4 --frozen --seeds 0 1 2 --runs muzone:16
     else log "pilot rule: $r -> no family F"; fi
-    amend8; amend9; amend7; family_h; family_h2                                                    # amendment 7 (author, 1 Dec ~21:45): muZone-F pilot, family G, family K
+    pilot_d2; pilot_d; family_choice; amend7; family_choice                                                    # amendment 7 (author, 1 Dec ~21:45): muZone-F pilot, family G, family K
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 seeds left by lane C
     run4 --seeds 0 1 2 --runs muzone_s:16:c4L                                    # family E (author 1 Dec: ahead of the rate leftovers)
     run --seeds 0 1 2 --runs $R4
