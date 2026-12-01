@@ -96,3 +96,12 @@ model and optimiser verified identical to configs/LOD/R_Net_raw_adapter.py), run
 Recorded fact: our protocol trains every method with batch 8 (the base config), RAW-Adapter's recipe with batch 4 at the same
 learning rate (twice the updates per epoch). J1 therefore changes batch, bit depth and schedule together; it is not attributed
 to any one of them.
+
+## Amendment 6 (1 Dec 2026, ~15:50, before any run it covers): frozen-backbone validation pilot and family F
+Reason (author): test whether the content-adaptive parts of full muZone (colour matrix, image predictor, 8x8 local gains, learned
+smoothing; 14,841 parameters) matter when the backbone cannot adapt. Frozen full muZone was dropped in amendment 2; this re-adds it.
+Pilot (design step, validation split fold0 only, never the test set): muzone_s and muzone, frozen backbone, seed 0, 12 epochs.
+Decision rule, fixed now: run family F on the test split only if full muZone exceeds muZone-S on fold0 by at least 2.0 mAP.
+Family F (if run): muzone frozen, seeds 0-2, test split. F1 full muZone vs muZone-S (frozen); F2 full muZone vs RAW-Adapter (frozen).
+Paired t-test over seeds 0-2, Holm over 2. Fraction of the RAW-Adapter gap closed, (F - S) / (RA - S), reported descriptively.
+Queue: the pilot runs in lane A before job 6; job 6, codec and all other declared runs are unchanged.
