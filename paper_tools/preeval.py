@@ -60,7 +60,7 @@ def make_split(k=5, fold=0, seed=0):
 
 
 def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbone="r50", lr_decay=False, native=None, dataset="lod",
-                start_rho=None, frozen=False, codec=None, own=False):
+                start_rho=None, frozen=False, codec=None, own=False, recipe="a"):
     from mmengine.config import Config
     cfg = Config.fromfile(protocol.BASE["retinanet"] if dataset == "lod" else PASCAL[dataset])
     if own:                                                                   # job 6: RAW-Adapter's LOD config as distributed
@@ -165,6 +165,12 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         ms = [round(epochs * 2 / 3), round(epochs * 11 / 12)]               # of the schedule (12 epochs: 8 and 11)
         cfg.param_scheduler = [s_ for s_ in cfg.param_scheduler if s_["type"] == "LinearLR"] + \
                               [dict(type="MultiStepLR", by_epoch=True, begin=0, end=epochs, milestones=ms, gamma=0.1)]
+    if recipe == "b":                                                         # amendment 10: RAW-Adapter's LOD recipe
+        assert not lr_decay and epochs == 7, "recipe b = batch 4, constant lr after warm-up, 7 epochs (--epochs 7 --no-decay)"
+        cfg.train_dataloader.batch_size = 4
+    elif recipe == "c":                                                       # amendment 10: x10 lr on the trainable backbone
+        assert frozen and lr_decay, "recipe c = protocol schedule + lr_mult 10 on the (frozen-ResNet) backbone's trainable parts"
+        cfg.optim_wrapper.paramwise_cfg = dict(custom_keys={"backbone": dict(lr_mult=10.0)})
     cfg.randomness = dict(seed=seed, deterministic=False)
     cfg.default_hooks.checkpoint = dict(type="CheckpointHook", interval=epochs, max_keep_ckpts=1, save_last=True)
     tag = "test" if split == "test" else "f0"
@@ -173,6 +179,7 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
     ntag += f"_rho{start_rho:g}" if start_rho is not None else ""
     dtag = "" if dataset == "lod" else f"_{dataset}"
     dtag += "_own" if own else ""
+    ntag += f"_r{recipe}" if recipe != "a" else ""
     name = f"{method}{dtag}{'_frz' if frozen else ''}{'_swin' if backbone == 'swin_t' else ''}_{bits}bit{f'_q{qbits}' if qbits else ''}{ntag}_{tag}_s{seed}_e{epochs}" + ("d" if lr_decay else "")
     cfg.work_dir = os.path.join(OUT_TEST if split == "test" else OUT, name)
     os.makedirs(cfg.work_dir, exist_ok=True)
@@ -213,6 +220,7 @@ def main():
     ap.add_argument("--dataset", choices=["lod"] + sorted(PASCAL), default="lod")
     ap.add_argument("--frozen", action="store_true", help="freeze the ResNet stem and stages (Dr. RAW's frozen-backbone setting)")
     ap.add_argument("--init-json", default=None, help="muZone starting values chosen by tune_init.py (chosen_init.json)")
+    ap.add_argument("--recipe", choices=["a", "b", "c"], default="a", help="amendment 10: a protocol, b RAW-Adapter's LOD recipe, c x10 lr on adapters")
     ap.add_argument("--collect", action="store_true")
     g = ap.parse_args()
     g.lr_decay = g.lr_decay and not g.no_decay
@@ -240,7 +248,7 @@ def main():
             cod = (int(mm.group(1)), "learned" if mm.group(2) else "uniform")
         srho = next((float(x[3:]) for x in parts[2:] if x.startswith("rho")), None)   # spec ...:rho<value>: starting rho
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat,
-                              dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod, own=g.own_recipe)
+                              dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod, own=g.own_recipe, recipe=g.recipe)
         if g.init_json and (m in ("muzone", "muzone_s", "muzone_f", "muzone_d", "muzone_d2") or cod):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}

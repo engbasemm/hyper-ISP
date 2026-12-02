@@ -11,6 +11,8 @@
 # 2 Dec ~00:55 (author, amendment 8): muZone-D pilot and family H come first, then amendment 7, then H re-checked.
 # 2 Dec ~01:10 (author, amendment 9): muZone-D2 pilot (only if D failed) and family H2 after amendment 8.
 # 2 Dec ~01:12 (author, amendment 9 revised): D2 pilot runs in parallel with D (not only if D fails); pilot_choice.py picks H / H2.
+# 2 Dec ~10:00 (author, amendment 10): after the 08:26 power cut: both lanes run the recipe pilots (b, c), then family R under the
+#   chosen recipe (replaces family H's test runs), then the other declared runs. Family H's seeds 1-2 are not run unless a is chosen.
 # Start: setsid nohup bash paper_tools/run_queue.sh A|B|C [PID_TO_WAIT_FOR [LAUNCHER_PIDS_TO_STOP...]] > runs_main/queueX.log 2>&1 &
 set -u
 TOOLS="$(cd "$(dirname "$0")" && pwd)"; cd "$TOOLS/../mmdetection_github"
@@ -73,20 +75,33 @@ family_choice() {                                             # amendment 9 (rev
     *)   log "pilot choice: $r -> no test family (now)" ;;
   esac
 }
+pilot_r() {                                                   # amendment 10: recipes b and c, fold0 pilots (a already run)
+  release_stale; PREEVAL_WORKERS=4 nice -n 10 $PY ../paper_tools/preeval.py --split fold0 --epochs 7 --no-decay --recipe b --init-json "$INIT" --frozen --seeds 0 --runs raw_adapter:16 muzone_d:16
+  release_stale; PREEVAL_WORKERS=4 nice -n 10 $PY ../paper_tools/preeval.py --split fold0 --epochs 12 --lr-decay --recipe c --init-json "$INIT" --frozen --seeds 0 --runs raw_adapter:16 muzone_d:16
+}
+family_r() {                                                  # amendment 10: family R under the chosen recipe (PENDING: next pass)
+  r=$($PY "$TOOLS/recipe_choice.py"); case "$r" in
+    a*) log "recipe choice: $r -> family R, recipe a"; run4 --frozen --seeds 0 1 2 --runs muzone_d:16 direct_d:16 raw_adapter:16 ;;
+    b*) log "recipe choice: $r -> family R, recipe b"; run4 --frozen --recipe b --epochs 7 --no-decay --seeds 0 1 2 --runs muzone_d:16 direct_d:16 raw_adapter:16 ;;
+    c*) log "recipe choice: $r -> family R, recipe c"; run4 --frozen --recipe c --seeds 0 1 2 --runs muzone_d:16 direct_d:16 raw_adapter:16 ;;
+    *)  log "recipe choice: $r -> family R waits" ;;
+  esac
+}
 R4="direct:16:n4mu0 direct:16:n4mu255 direct:16:n4mu37 direct:16:n4mu3.63 muzone_s:16:n4mu3.63 raw_adapter:16:n4mu0"
 for pass in 1 2; do
   if [ "$LANE" = C ]; then                                    # lane B's follow-up: lane A's list in parallel
     log "pass $pass: lane A's list in parallel (claims keep A and C on different runs)"
     export PROTOCOL_PARALLEL_TEST=1
     # 2 Dec ~01:20 (author): lane A trains the chosen test family (H or H2); lane C trains every other declared run
-    pilot_d2; pilot_d; family_g                                # pilots (claims share them with lane A); G only if its pilot passed
+    pilot_r; family_r                                           # 2 Dec ~10:00 (author, amendment 10): recipe pilots, then family R
+    family_g                                                    # G only if its pilot passed (it failed: logs and skips)
     run --seeds 0 1 2 --runs raw_adapter:16:n4mu3.63            # family K
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 (family J) seeds 1-2
     run4 --seeds 0 1 2 --runs muzone_s:16:c4L                   # family E (codec) seeds 1-2
     run --seeds 0 1 2 --runs $R4                                # rate leftovers (incl. deferred RAW-Adapter linear s2)
     run --dataset pascal_low --seeds 0 1 2 --runs direct:8 raw_adapter:8 muzone_s:8
     new_families                                                # frozen leftovers (incl. deferred muZone-S frozen s2)
-    family_choice                                               # only if lane A has not done it
+    family_r                                                    # pass 2 / leftovers
   elif [ "$LANE" = B ]; then
     log "pass $pass: frozen backbone, learned codec (parallel lane, 4 workers)"
     export PROTOCOL_PARALLEL_TEST=1
@@ -95,7 +110,7 @@ for pass in 1 2; do
     log "pass $pass: family F if the pilot passed, job 6, codec (lane C runs it from ~18:00), 4-bit rate study, PASCAL low, frozen left"
     if r=$($PY "$TOOLS/pilot_rule.py"); then log "pilot rule: $r -> family F first"; run4 --frozen --seeds 0 1 2 --runs muzone:16
     else log "pilot rule: $r -> no family F"; fi
-    pilot_d2; pilot_d; family_choice; family_g; run --seeds 0 1 2 --runs raw_adapter:16:n4mu3.63; family_choice   # 2 Dec ~01:20: lane A = chosen test family first
+    pilot_r; family_r; family_g; run --seeds 0 1 2 --runs raw_adapter:16:n4mu3.63   # 2 Dec ~10:00 (amendment 10): recipe pilots, family R first; H held
     run --seeds 0 1 2 --runs raw_adapter:8 --epochs 7 --no-decay --own-recipe                 # job 6 seeds left by lane C
     run4 --seeds 0 1 2 --runs muzone_s:16:c4L                                    # family E (author 1 Dec: ahead of the rate leftovers)
     run --seeds 0 1 2 --runs $R4
