@@ -1,0 +1,11 @@
+[Unit]
+Description=Training thermal limits: PL1 125 W, PL2 200 W, turbo off
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/power_limits.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
