@@ -39,6 +39,10 @@ OTHER = [
               ("frzMuzVsRawad", "muzone_frz_16bit", "raw_adapter_frz_16bit")]),
     ("J", 3, [("ownRawadVsRawad", "raw_adapter_own_8bit", "raw_adapter_16bit"),
               ("nofeVsOwnRawad", "direct_16bit", "raw_adapter_own_8bit")]),
+    ("K", 3, [("kMuzsVsRawadMu", "muzone_s_16bit_n4mu3.63", "raw_adapter_16bit_n4mu3.63"),   # amendment 7: K1
+              ("kRawadMuVsLin", "raw_adapter_16bit_n4mu3.63", "raw_adapter_16bit_n4mu0")]),   # K2
+    ("R", 3, [("rMuzdVsRawad", "muzone_d_frz_16bit_rc", "raw_adapter_frz_16bit_rc"),         # amendment 10 (recipe c chosen): R1
+              ("rMuzdVsDirectd", "muzone_d_frz_16bit_rc", "direct_d_frz_16bit_rc")]),        # R2
 ]
 
 
@@ -87,7 +91,7 @@ def main():
                      f"{c['pos']}/{c['n']}  {c['p']:.4f}  {c['holm']:.4f}  {c['welch_p']:.4f}  {c['mean_a']:6.2f}  {c['mean_b']:6.2f}")
     open(os.path.join(EVID, "stats_family.txt"), "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
-    res, lines = {}, ["# produced by paper_tools/stats_family.py from evidence/main_runs.json; families B, D, F, J (PREDECLARED.md)",
+    res, lines = {}, ["# produced by paper_tools/stats_family.py from evidence/main_runs.json; families B, D, F, J, K, R (PREDECLARED.md)",
                       "# same columns as stats_family.txt; Holm within each family over the contrasts present; INTERIM = planned seeds missing"]
     for name, planned, fam in OTHER:
         out = contrasts(rows, fam); k = holm(out)
