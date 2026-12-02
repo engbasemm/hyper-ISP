@@ -93,6 +93,15 @@ def make_config(method, bits, epochs, seed=0, split="fold0", qbits=None, backbon
         cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_adapter", "mmdet.models.backbones.muzone_film"] +
                                   (["mmdet.models.backbones.muzone_dual"] if kind in ("d", "d2") else []) +
                                   (["mmdet.models.backbones.muzone_dual2"] if kind == "d2" else []), allow_failed_imports=False)
+    elif method in ("muzone_e", "direct_e", "muzone_enowb", "muzone_enocnr", "muzone_enoaa"):   # amendment 11: muZone-E (+ ISP steps)
+        assert not qbits and backbone == "r50"
+        ad = dict(MUZONE_FULL) if method.startswith("muzone") else dict(identity=True)
+        off = method.split("_", 1)[1][1:]                                     # "", "nowb", "nocnr", "noaa"
+        isp = dict(wb=off != "nowb", cnr=off != "nocnr", aa=off != "noaa")
+        cfg.model.backbone = dict(type="MuZoneDual3ResNet", adapter=ad, isp=isp, **resnet)
+        cfg.custom_imports = dict(imports=["mmdet.models.backbones.muzone_adapter", "mmdet.models.backbones.muzone_film",
+                                           "mmdet.models.backbones.muzone_dual", "mmdet.models.backbones.muzone_dual3"],
+                                  allow_failed_imports=False)
     elif method != "hyper_isp":
         raise ValueError(method)
     if backbone == "swin_t":                                                  # same detector; Swin-T backbone, its standard optimiser
@@ -249,7 +258,7 @@ def main():
         srho = next((float(x[3:]) for x in parts[2:] if x.startswith("rho")), None)   # spec ...:rho<value>: starting rho
         name, p = make_config(m, b, g.epochs, seed=seed, split=g.split, qbits=qb, backbone=g.backbone, lr_decay=g.lr_decay, native=nat,
                               dataset=g.dataset, start_rho=srho, frozen=g.frozen, codec=cod, own=g.own_recipe, recipe=g.recipe)
-        if g.init_json and (m in ("muzone", "muzone_s", "muzone_f", "muzone_d", "muzone_d2") or cod):                        # starting values chosen on a training fold
+        if g.init_json and (m in ("muzone", "muzone_s", "muzone_f", "muzone_d", "muzone_d2") or m.startswith("muzone_e") or cod):                        # starting values chosen on a training fold
             from mmengine.config import Config
             init = {k: v for k, v in json.load(open(g.init_json)).items() if k.startswith("init_")}
             c = Config.fromfile(p)
