@@ -159,3 +159,24 @@ The D control (direct_d) runs after the D2 pilot.
 Queue note (2 Dec 2026, ~01:20, author): lane A trains the chosen test family (H or H2) alone; lane C trains every other declared
 run. The muZone-F control (direct_f, fold0), pre-empted at epoch ~6 for the muZone-D pilot, is NOT re-run: its only purpose was the
 attribution within family G, and family G runs only if its pilot passes. Reported as stopped, with its partial curve.
+
+## Amendment 10 (2 Dec 2026, ~10:00, before any run it covers): one training recipe for the frozen-backbone comparison (family R)
+Reason (author): RAW-Adapter's released configs tune the learning rate, batch and end of schedule per dataset and condition (LOD:
+batch 4, lr 1e-3, warm-up then CONSTANT, 7 x 8 epochs; PASCAL: lr 1e-3 / 2e-3 / 1e-4, decay at epoch 8 of 35). Our protocol uses
+one recipe (a) for every method, never tuned. Diagnostics of the fold-0 pilots (evidence/pilot_diagnostics_2026-12-02.txt;
+seen before this amendment): at the decay after epoch 8 RAW-Adapter gains +3.0 mAP, muZone-D +0.9; muZone-D has the lower
+training loss; its zero-initialised parts barely move once the rate drops. Family H's test seed 0 (muZone-D 45.8, direct_d 46.6,
+RAW-Adapter 50.8) was also seen before this amendment; stated in the paper.
+Recipes (identical for both methods; only the adapter differs, rule 2):
+  a = the protocol: SGD lr 1e-3, batch 8, 12 epochs, decay x0.1 at 8 and 11 (pilots already run: RA 46.3, muZone-D 45.6).
+  b = RAW-Adapter's LOD recipe: batch 4, lr 1e-3, warm-up then constant, 7 epochs (x 8 repeats as before).
+  c = recipe a with lr_mult 10 on every trainable backbone parameter (= the front end / adapters; the ResNet is frozen).
+Pilot: fold0, frozen, seed 0, 16-bit: raw_adapter and muzone_d under b and c (4 runs).
+Choice rule, fixed now (paper_tools/recipe_choice.py): score = mean of RAW-Adapter and muZone-D last-epoch fold-0 mAP. A recipe
+other than a is chosen only if its score beats a's by >= 1.0; if both b and c do, the higher score. Otherwise a.
+Family R (test split, frozen, seeds 0-2, chosen recipe): raw_adapter, muzone_d, direct_d. Under a this is family D's RAW-Adapter
+runs + family H, unchanged. R1: muzone_d vs raw_adapter; R2: muzone_d vs direct_d; two-sided paired t, Holm over 2. Family H's
+hypotheses H1/H2 are replaced by R1/R2 (same contrasts; H's runs count if a is chosen). Every recipe's pilot values are reported.
+The main LOD table (family A) is unchanged (recipe a, final).
+Queue: both lanes run the 4 pilots first (claims split them); then family R in both lanes; then the other declared runs as before.
+Family H's seeds 1-2 are held until the choice.
