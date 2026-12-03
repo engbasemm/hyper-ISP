@@ -6,7 +6,7 @@ evidence/stats_sensitivity.{txt,json}.
   2. The 16-bit gap muZone-S - RAW-Adapter on all seeds and on seeds 0-2 / 3-4.
   3. On the same 4-bit mu = 3.63 codes: no front end - RAW-Adapter, and muZone-S - no front end (unadjusted paired tests).
   4. Holm over merged families: B + K (one rate study) and D + F (one frozen study).
-  5. Holm over every declared contrast present (families A, B, D, F, J, K, R): not declared; reported in one sentence.
+  5. Holm over every declared contrast present (families A, B, C, D, E, F, J, K, R): not declared; reported in one sentence.
   6. Five-seed references for three-seed contrasts: mean of a's seeds minus the mean of b over all of b's seeds (J1, B1).
 
     python paper_tools/stats_sensitivity.py
@@ -88,13 +88,13 @@ def main():
 
     # 5: every declared contrast present, one Holm
     out = []
-    for n in "ABDFJKR":
+    for n in "ABCDEFJKR":
         out += contrasts(fams[n][1], fams[n][0])
     k = holm(out)
     best = min(out, key=lambda c: c["holm"])
-    res["global"] = dict(size=k, families="ABDFJKR", min_holm=best["holm"], min_tag=best["tag"],
-                         sizes={n: len(contrasts(fams[n][1], fams[n][0])) for n in "ABDFJKR"})
-    L.append(f"global: Holm over all {k} declared contrasts present (families A B D F J K R; not declared): smallest adjusted p "
+    res["global"] = dict(size=k, families="ABCDEFJKR", min_holm=best["holm"], min_tag=best["tag"],
+                         sizes={n: len(contrasts(fams[n][1], fams[n][0])) for n in "ABCDEFJKR"})
+    L.append(f"global: Holm over all {k} declared contrasts present (families A B C D E F J K R; not declared): smallest adjusted p "
              f"{best['holm']:.3f} ({best['tag']}); family sizes {res['global']['sizes']}")
 
     # 6: five-seed references for three-seed contrasts

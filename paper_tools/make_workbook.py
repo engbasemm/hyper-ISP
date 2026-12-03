@@ -271,9 +271,10 @@ header(ws, 4, ["Front end", "Trainable parameters", "Front end alone (ms)", "+ R
                "Parameters vs muZone"], [26, 20, 20, 17, 20, 22])
 eff = json.load(open(os.path.join(EVID, "efficiency.json")))["models"]
 rows = [("No front end (RAW input)", 0, None, eff["resnet50_plain"]["inference"]["ms"], eff["resnet50_plain"]["train_step"]["peak_mib_above_model"]),
-        ("muZone-S (core)", 7, eff["hyper_isp_adapter"]["inference"]["ms"], eff["resnet50_hyper_isp"]["inference"]["ms"],
-         eff["resnet50_hyper_isp"]["train_step"]["peak_mib_above_model"]),
-        ("muZone (full)", 14841, None, None, None),
+        ("muZone-S (core)", 7, eff["muzone_s_adapter"]["inference"]["ms"], eff["resnet50_muzone_s"]["inference"]["ms"],
+         eff["resnet50_muzone_s"]["train_step"]["peak_mib_above_model"]),
+        ("muZone (full)", 14841, eff["muzone_adapter"]["inference"]["ms"], eff["resnet50_muzone"]["inference"]["ms"],
+         eff["resnet50_muzone"]["train_step"]["peak_mib_above_model"]),
         ("RAW-Adapter", 574581, None, eff["resnet50_raw_adapter"]["inference"]["ms"], eff["resnet50_raw_adapter"]["train_step"]["peak_mib_above_model"]),
         ("Dr. RAW (tunable, as reported)", 11360000, None, None, None)]
 for i, (n, pcount, a, b, c) in enumerate(rows):
@@ -283,7 +284,7 @@ for i, (n, pcount, a, b, c) in enumerate(rows):
         if v is not None:
             put(ws, r, 3 + j, round(v, 2), fmt="0.00" if j < 2 else "#,##0")
     put(ws, r, 6, f'=IF(B{r}=0,"",B{r}/$B$7)', BLACK, '0.0"x"')
-put(ws, 11, 1, "Empty cells: not measured yet (muZone full model) or not available (Dr. RAW code not released).", GREY)
+put(ws, 11, 1, "Empty cells: not applicable (no separate front end) or not available (Dr. RAW code not released).", GREY)
 
 # ------------------------------------------------------------------ starting values (screening) and entropy-optimal mu
 ws = sheet("Start_values", "Choice of muZone's starting values on fold 0 of the TRAINING set (review N5)",
@@ -318,6 +319,57 @@ for d in sorted(glob.glob(os.path.join(RUNS, "*_swin_16bit_test_s*_e12d"))):
     v = re.findall(r"Epoch\(val\) \[12\].*?pascal_voc/mAP: ([0-9.]+)", log)
     put(ws, r, 1, os.path.basename(d), BLACK); put(ws, r, 2, LABEL[mm.group(1)], BLACK); put(ws, r, 3, int(mm.group(2)))
     if v: put(ws, r, 4, round(100 * float(v[-1]), 2), fmt="0.00")
+    r += 1
+
+# ------------------------------------------------------------------ declared families with Holm (stats_family.py)
+ws = sheet("Families_Holm", "Every declared contrast (PREDECLARED.md): paired difference, 95% CI, p, Holm within its family",
+           "Sources: evidence/stats_family.json (family A) and evidence/stats_families_BDFJ.json (B, C, D, F, J, K, R), written by "
+           "paper_tools/stats_family.py from main_runs.json. diff = a - b on the common seeds (mAP points).")
+header(ws, 4, ["Family", "Contrast", "a", "b", "Seeds", "Diff", "CI low", "CI high", "a > b (seeds)", "p (paired)", "Holm", "Welch p", "Final"],
+       [8, 24, 34, 34, 10, 8, 8, 8, 12, 10, 8, 9, 7])
+fams = [("A", json.load(open(os.path.join(EVID, "stats_family.json"))))]
+fams += list(json.load(open(os.path.join(EVID, "stats_families_BDFJ.json"))).items())
+r = 5
+for name, fam in fams:
+    for c in fam["contrasts"]:
+        put(ws, r, 1, name, BLACK); put(ws, r, 2, c["tag"], BLACK); put(ws, r, 3, c["a"], BLACK); put(ws, r, 4, c["b"], BLACK)
+        put(ws, r, 5, ",".join(map(str, c["seeds"])))
+        for j, v in enumerate((c["diff"], c["ci"][0], c["ci"][1])):
+            put(ws, r, 6 + j, round(v, 2), fmt="+0.00;-0.00;0.00")
+        put(ws, r, 9, f'{c["pos"]}/{c["n"]}')
+        put(ws, r, 10, round(c["p"], 4), fmt="0.0000"); put(ws, r, 11, round(c["holm"], 4), fmt="0.0000")
+        put(ws, r, 12, round(c["welch_p"], 4), fmt="0.0000"); put(ws, r, 13, "yes" if fam.get("final", True) else "interim", BLACK)
+        r += 1
+sens = os.path.join(EVID, "stats_sensitivity.txt")
+if os.path.exists(sens):
+    r += 1; put(ws, r, 1, "Sensitivity checks (not declared tests): evidence/stats_sensitivity.txt", Font(name=F, size=11, bold=True)); r += 1
+    for line in open(sens):
+        if not line.startswith("#"):
+            put(ws, r, 1, line.rstrip(), BLACK); r += 1
+
+# ------------------------------------------------------------------ every other configuration (rate, PASCAL, frozen, recipes, codec)
+ws = sheet("Other_runs", "Every 12-epoch configuration besides the LOD main runs: per-seed last-epoch mAP",
+           "Source: evidence/main_runs.json (paper_tools/collect.py over runs_main). Mean / Std / CI are formulas over the seed columns.")
+header(ws, 4, ["Configuration", "Epochs", "n", "Seed 0", "Seed 1", "Seed 2", "Seed 3", "Seed 4", "Mean", "Std", "95% CI (+/-)"],
+       [40, 8, 5, 9, 9, 9, 9, 9, 9, 8, 12])
+main4 = {f"{m}_16bit" for m in ("direct", "raw_adapter", "muzone_s", "muzone")}
+best = {}
+for row in json.load(open(os.path.join(EVID, "main_runs.json")))["rows"]:
+    if row["method"] in main4 or row["epochs"] < 7:
+        continue
+    if row["method"] not in best or row["epochs"] > best[row["method"]]["epochs"]:
+        best[row["method"]] = row
+r = 5
+for meth in sorted(best):
+    row = best[meth]
+    put(ws, r, 1, meth, BLACK); put(ws, r, 2, row["epochs"])
+    for sd, v in zip(row["seeds"], row["map"]):
+        if sd <= 4:
+            put(ws, r, 4 + sd, round(v, 2), fmt="0.00")
+    put(ws, r, 3, f"=COUNT(D{r}:H{r})", BLACK)
+    put(ws, r, 9, f'=IF(C{r}=0,"",AVERAGE(D{r}:H{r}))', BLACK, "0.00")
+    put(ws, r, 10, f'=IF(C{r}<2,"",STDEV(D{r}:H{r}))', BLACK, "0.00")
+    put(ws, r, 11, f'=IF(C{r}<2,"",TINV(0.05,C{r}-1)*J{r}/SQRT(C{r}))', BLACK, "0.00")
     r += 1
 
 wb.save(OUT)

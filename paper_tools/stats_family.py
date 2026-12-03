@@ -32,9 +32,14 @@ OTHER = [
               ("b4NofeCodesVsLinear", "direct_16bit_n4mu3.63", "direct_16bit_n4mu0"),
               ("b4NofeCodesVsMu37", "direct_16bit_n4mu3.63", "direct_16bit_n4mu37"),
               ("b4MuzsCodesVsRawadLin", "muzone_s_16bit_n4mu3.63", "raw_adapter_16bit_n4mu0")]),
+    ("C", 3, [("pasMuzsVsRawad", "muzone_s_pascal_low_8bit", "raw_adapter_pascal_low_8bit"),  # amendment 2: PASCAL low, Holm over 3
+              ("pasMuzsVsNofe", "muzone_s_pascal_low_8bit", "direct_pascal_low_8bit"),
+              ("pasNofeVsRawad", "direct_pascal_low_8bit", "raw_adapter_pascal_low_8bit")]),
     ("D", 3, [("frzMuzsVsNofe", "muzone_s_frz_16bit", "direct_frz_16bit"),
               ("frzRawadVsNofe", "raw_adapter_frz_16bit", "direct_frz_16bit"),
               ("frzMuzsVsRawad", "muzone_s_frz_16bit", "raw_adapter_frz_16bit")]),
+    ("E", 3, [("codecVsMuzs16", "muzone_s_16bit_c4L", "muzone_s_16bit"),                 # amendment 2: E1, non-inferiority, delta 1.0
+              ("codecVsFixedMu", "muzone_s_16bit_c4L", "muzone_s_16bit_n4mu3.63")]),     # E2, two-sided
     ("F", 3, [("frzMuzVsMuzs", "muzone_frz_16bit", "muzone_s_frz_16bit"),
               ("frzMuzVsRawad", "muzone_frz_16bit", "raw_adapter_frz_16bit")]),
     ("J", 3, [("ownRawadVsRawad", "raw_adapter_own_8bit", "raw_adapter_16bit"),

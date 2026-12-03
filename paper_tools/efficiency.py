@@ -12,6 +12,10 @@ import time
 import torch
 
 
+MUZ_S = dict(init_beta=1.0, init_eta=-3.0, init_gain=[1.0, 1.0, 1.0, 1.0], init_rho=1.3)
+MUZ_FULL = dict(MUZ_S, colour=True, learned_dn=True, local=True, predictor=True)
+
+
 def build():
     from mmengine.config import Config
     from mmdet.registry import MODELS
@@ -19,6 +23,7 @@ def build():
     from mmdet.models.backbones.resnet import ResNet
     from mmdet.models.backbones.hyper_isp_adapter import HyperISPAdapter
     from mmdet.models.backbones.hyper_isp_resnet import HyperISPResNet
+    from mmdet.models.backbones.muzone_adapter import MuZoneAdapter, MuZoneResNet
     register_all_modules()
     cfg = Config.fromfile("work_dirs/R_Net_raw_adapter/R_Net_raw_adapter.py")
     bb = cfg.model.backbone.copy()
@@ -28,6 +33,11 @@ def build():
         "resnet50_plain": ResNet(depth=50),
         "resnet50_hyper_isp": HyperISPResNet(depth=50),
         "resnet50_raw_adapter": MODELS.build(bb),
+        # the front ends as trained in the paper (configs of runs_main/muzone*_16bit_test_*): muZone-S and the full muZone
+        "muzone_s_adapter": MuZoneAdapter(bit_depth=16, **MUZ_S),
+        "muzone_adapter": MuZoneAdapter(bit_depth=16, **MUZ_FULL),
+        "resnet50_muzone_s": MuZoneResNet(bit_depth=16, adapter=MUZ_S, depth=50),
+        "resnet50_muzone": MuZoneResNet(bit_depth=16, adapter=MUZ_FULL, depth=50),
     }
 
 
