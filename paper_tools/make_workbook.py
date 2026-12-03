@@ -53,14 +53,14 @@ def put(ws, row, col, value, font=BLUE, fmt=None):
 
 # ------------------------------------------------------------------ README
 ws = wb.active; ws.title = "README"
-lines = [("muZone: results so far", TITLE),
+lines = [("muZone: results (every declared run final)", TITLE),
          (f"Generated {time.strftime('%Y-%m-%d %H:%M')} by paper_tools/make_workbook.py from the training logs and paper_hyper_isp/evidence/.", BLACK),
          ("", BLACK),
          ("Colour code: blue = value imported from a log or evidence file; black = Excel formula over those values.", BLACK),
          ("All mAP values: Pascal VOC mAP at IoU 0.5 (11-point), in percent. The LAST epoch is reported, never the best one.", BLACK),
          ("", BLACK),
          ("Sheets", Font(name=F, size=11, bold=True)),
-         ("Main_runs: every finished main run on the official LOD test set (RetinaNet-R50, 16-bit input, 6 epochs), mAP after each epoch.", BLACK),
+         ("Main_runs: every finished main run on the official LOD test set (RetinaNet-R50, 16-bit input, 12 epochs with step decay), mAP after each epoch.", BLACK),
          ("Main_summary: per front end: seeds, mean, std, 95% CI (formulas); paired t-test p vs RAW-Adapter (from collect.py).", BLACK),
          ("Preliminary: short runs on a validation fold of the training set (not the test set); one seed; used only to decide on the main runs.", BLACK),
          ("Per_class: per-class AP at the last epoch of every finished main run.", BLACK),
@@ -69,8 +69,13 @@ lines = [("muZone: results so far", TITLE),
          ("Data_stats: LOD pixel statistics and quantisation levels (from 200 training images).", BLACK),
          ("Published: numbers reported by other papers, AS REPORTED, under their own protocols. Not comparable with ours.", BLACK),
          ("Size_cost: trainable front-end parameters and measured inference time / memory.", BLACK),
+         ("Test_6ep_seed0: SUPERSEDED 6-epoch runs from before the review, kept for traceability.", BLACK),
+         ("Start_values: the fold-0 screening that chose muZone's starting values, and the entropy-optimal mu.", BLACK),
+         ("Swin_T: Swin-T backbone runs.", BLACK),
+         ("Families_Holm: every declared contrast (nine families) with its paired difference, CI, p and Holm value; sensitivity checks.", BLACK),
+         ("Other_runs: every other configuration (rate study, PASCAL RAW, frozen backbone, codec, RAW-Adapter's own recipe), per seed.", BLACK),
          ("", BLACK),
-         ("Status: main runs are in progress (20 planned on ResNet-50, then 12 at 4 bits, then 6 on Swin-T). Empty cells = not run yet.", GREY),
+         ("Status: every declared run is final (PREDECLARED.md). Rows with fewer than three seeds are plan history or pilots and are labelled so.", GREY),
          ("Preliminary numbers support no claim: one seed and four epochs cannot separate differences of one or two points.", GREY)]
 for r, (t, f) in enumerate(lines, 1):
     ws.cell(row=r, column=1, value=t).font = f
@@ -348,7 +353,7 @@ if os.path.exists(sens):
             put(ws, r, 1, line.rstrip(), BLACK); r += 1
 
 # ------------------------------------------------------------------ every other configuration (rate, PASCAL, frozen, recipes, codec)
-ws = sheet("Other_runs", "Every 12-epoch configuration besides the LOD main runs: per-seed last-epoch mAP",
+ws = sheet("Other_runs", "Every configuration besides the LOD main runs (12 epochs; RAW-Adapter's own recipe 7): per-seed last-epoch mAP",
            "Source: evidence/main_runs.json (paper_tools/collect.py over runs_main). Mean / Std / CI are formulas over the seed columns.")
 header(ws, 4, ["Configuration", "Epochs", "n", "Seed 0", "Seed 1", "Seed 2", "Seed 3", "Seed 4", "Mean", "Std", "95% CI (+/-)"],
        [40, 8, 5, 9, 9, 9, 9, 9, 9, 8, 12])

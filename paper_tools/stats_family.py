@@ -96,7 +96,7 @@ def main():
                      f"{c['pos']}/{c['n']}  {c['p']:.4f}  {c['holm']:.4f}  {c['welch_p']:.4f}  {c['mean_a']:6.2f}  {c['mean_b']:6.2f}")
     open(os.path.join(EVID, "stats_family.txt"), "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
-    res, lines = {}, ["# produced by paper_tools/stats_family.py from evidence/main_runs.json; families B, D, F, J, K, R (PREDECLARED.md)",
+    res, lines = {}, ["# produced by paper_tools/stats_family.py from evidence/main_runs.json; families B, C, D, E, F, J, K, R (PREDECLARED.md; file name kept for compatibility)",
                       "# same columns as stats_family.txt; Holm within each family over the contrasts present; INTERIM = planned seeds missing"]
     for name, planned, fam in OTHER:
         out = contrasts(rows, fam); k = holm(out)
