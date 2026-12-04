@@ -2,7 +2,7 @@
 of every front end against its trainable parameters. Everything is computed here from the data, the code and the logs:
   frame    the darkest (lowest median 16-bit value) of the 6 frames make_supp.py chose by rule (evidence/qualitative_frames.txt);
            rule fixed by the author on 1 Dec 2026 before the figure was made
-  panels   (1) the 16-bit RAW shown linearly, as captured; (2) mu-law with the learned mu = 3.63; (3) its 4-bit codes, exactly as
+  panels   (1) the 16-bit RAW shown linearly, as captured; (2) mu-law with mu = 3.63 (where muZone-S ends); (3) its 4-bit codes, exactly as
            CompandQuantise makes them (16 levels per channel); (4) what the backbone sees (the muZone-S receiver output on those
            codes) and the detections (score >= 0.3, the rule of make_supp.py) of muzone_s_16bit_n4mu3.63_test_s0_e12d, with the
            ground truth dashed. Images are shown as they are (no extra enhancement); BGR files converted to RGB.
@@ -91,7 +91,7 @@ def main():
     fig = plt.figure(figsize=(3.35, 3.9))                                       # one column of a two-column page
     gs = fig.add_gridspec(3, 2, height_ratios=[1, 1, 1.25], hspace=0.32, wspace=0.05, left=0.02, right=0.98, top=0.97, bottom=0.1)
     n_recv = sum(p.numel() for p in model.backbone.muzone.parameters() if p.requires_grad) - 1     # minus rho: mu-law off here
-    panels = [(x, "① 16-bit RAW (linear)"), (y, f"② μ-law, learned μ = {mu:.3g}"),
+    panels = [(x, "① 16-bit RAW (linear)"), (y, f"② μ-law, μ = {mu:.3g}"),
               (codes, f"③ {bits}-bit sensor codes"), (seen, f"④ receiver ({n_recv} params) + detector")]
     for k, (img, title) in enumerate(panels):
         a = fig.add_subplot(gs[k // 2, k % 2])
