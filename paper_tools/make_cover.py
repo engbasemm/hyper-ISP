@@ -31,6 +31,7 @@ LOD = os.path.join(HERE, "..", "data", "LOD_BMVC2021")
 CLASSES = ("bicycle", "car", "motorbike", "chair", "diningtable", "bottle", "tvmonitor", "bus")
 RUN4 = os.path.join(RUNS, "muzone_s_16bit_n4mu3.63_test_s0_e12d")
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+SHOW_4BIT = False   # 4 Dec: the figure keeps the reviewed content (16-bit rows, five seeds, as the caption says); the 4-bit row is in Table 5
 COL = {"direct": "#257de0", "raw_adapter": "#f47230", "muzone_s": "#00b894", "muzone": "#f2a600"}       # as make_supp.py
 plt.rcParams.update({"font.size": 7, "axes.edgecolor": AXIS, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
                      "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42, "savefig.bbox": "tight",
@@ -123,17 +124,20 @@ def main():
         a.errorbar(xpos(P[m]), r["mean"], yerr=r["ci95"], fmt="o", ms=4, color=COL[m], ecolor=COL[m], elinewidth=1, capsize=2)
         a.annotate(f"{names[m]}\n{P[m]:,} params", (xpos(P[m]), r["mean"] + r["ci95"]), textcoords="offset points",
                    xytext=(0, 3), ha="center", fontsize=5.5, color=INK)
-    if r4 is not None:                                                          # only with 3 seeds
+    if r4 is not None and SHOW_4BIT:                                            # only with 3 seeds and when switched on
         a.errorbar(xpos(P["muzone_s"]) * 1.6, r4["mean"], yerr=r4["ci95"], fmt="o", mfc="white", ms=4, color=COL["muzone_s"],
                    elinewidth=1, capsize=2)
         a.annotate(f"μZone-S, {bits}-bit sensor", (xpos(P["muzone_s"]) * 1.6, r4["mean"] - r4["ci95"]), textcoords="offset points",
                    xytext=(0, -9), ha="center", fontsize=5.5, color=INK)
-    a.set_xscale("log"); a.set_xlim(0.15, 4e6)
+    a.set_xscale("log"); a.set_xlim(0.08, 4e6)                                   # room for the "No front end" label
     a.set_xticks([0.3, 1e1, 1e3, 1e5]); a.set_xticklabels(["0", "10", "10³", "10⁵"])
-    lo = min(r["mean"] - r["ci95"] for r in R.values() if r) - 1.5; hi = max(r["mean"] + r["ci95"] for r in R.values() if r) + 3.5
+    lo = min(r["mean"] - r["ci95"] for r in R.values() if r) - 4.0; hi = max(r["mean"] + r["ci95"] for r in R.values() if r) + 3.5   # lo: points lifted off the x axis
     a.set_ylim(lo, hi)
     a.set_xlabel("trainable front-end parameters (log)"); a.set_ylabel("LOD mAP@0.5 (5 seeds)")
     a.grid(color=GRID, lw=0.5, axis="y")
+    for sp in ("bottom", "left"):                                              # axes drawn dark enough to print
+        a.spines[sp].set_color(INK2); a.spines[sp].set_linewidth(0.8)
+    a.tick_params(axis="both", colors=INK2, width=0.8, length=3)
     os.makedirs(FIG, exist_ok=True)
     fig.savefig(os.path.join(FIG, "fig_cover.pdf"), dpi=300); fig.savefig(os.path.join(FIG, "fig_cover.png"), dpi=220)
 
@@ -143,7 +147,8 @@ def main():
          f"model: {os.path.basename(RUN4)} (epoch 12); sensor mu {mu:g}, {bits} bits; distinct codes per channel {n_levels}",
          f"receiver trainable parameters (mu-law off): {n_recv}", f"detections (score >= 0.3): " + "; ".join(f"{n} {s:.2f}" for n, *_, s in dets), f"ground truth: " + "; ".join(g[0] for g in gts),
          "plot: " + "; ".join(f"{names[m]} {P[m]} params {R[m]['mean']:.2f} +- {R[m]['ci95']:.2f} (n={R[m]['n']})" for m in R if R[m]),
-         "4-bit point: " + (f"{r4['mean']:.2f} +- {r4['ci95']:.2f} (n={r4['n']})" if r4 else "not drawn (fewer than 3 seeds)")]
+         "4-bit point: " + ("not drawn (SHOW_4BIT off: the figure shows the 16-bit five-seed rows; the 4-bit row is in Table 5)"
+                            if not SHOW_4BIT else (f"{r4['mean']:.2f} +- {r4['ci95']:.2f} (n={r4['n']})" if r4 else "not drawn (fewer than 3 seeds)"))]
     open(os.path.join(EVID, "cover.txt"), "w").write("\n".join(L) + "\n")
     print("\n".join(L))
 
