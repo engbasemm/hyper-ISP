@@ -65,4 +65,17 @@ axes[1].legend(fontsize=6, loc="lower right", frameon=False, handlelength=2.6)
 fig.tight_layout()
 os.makedirs(FIG, exist_ok=True)
 fig.savefig(os.path.join(FIG, "fig_convergence.pdf")); fig.savefig(os.path.join(FIG, "fig_convergence.png"), dpi=200)
+# Runs started and NOT counted in any result (supplement S8), so that every value S8 quotes is in a released file (v4.2 review, fix 5).
+# Not in the figure. Each line: every epoch the log reached, and the log's last write time.
+NOT_COUNTED = ["muzone_d_frz_16bit_test_s1_e12d"]       # family H seed 1: lost in the power cut of 2 Dec 08:26 (no checkpoint)
+out.append("## Not counted (unfinished; listed for supplement S8 only)")
+for n in NOT_COUNTED:
+    logs = sorted(glob.glob(os.path.join(RUNS, n, "2*", "2*.log")))
+    if not logs:
+        continue
+    v = {int(e): 100 * float(m) for e, m in VAL.findall(open(logs[-1]).read())}
+    last = time.strftime("%F %T", time.localtime(os.path.getmtime(logs[-1])))
+    out.append(f"{n:40s} " + " ".join(f"{v[e]:5.1f}" if e in v else "    -" for e in range(1, E + 1))
+               + f"   (epochs 1-{max(v) if v else 0} logged; log last written {last})")
+out.append("")
 open(EVID, "w").write("\n".join(out) + "\n"); print("\n".join(out))

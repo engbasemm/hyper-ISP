@@ -328,7 +328,7 @@ for d in sorted(glob.glob(os.path.join(RUNS, "*_swin_16bit_test_s*_e12d"))):
 
 # ------------------------------------------------------------------ declared families with Holm (stats_family.py)
 ws = sheet("Families_Holm", "Every declared contrast (PREDECLARED.md): paired difference, 95% CI, p, Holm within its family",
-           "Sources: evidence/stats_family.json (family A) and evidence/stats_families_BDFJ.json (B, C, D, F, J, K, R), written by "
+           "Sources: evidence/stats_family.json (family A) and evidence/stats_families_BDFJ.json (B, C, D, E, F, J, K, R), written by "
            "paper_tools/stats_family.py from main_runs.json. diff = a - b on the common seeds (mAP points).")
 header(ws, 4, ["Family", "Contrast", "a", "b", "Seeds", "Diff", "CI low", "CI high", "a > b (seeds)", "p (paired)", "Holm", "Welch p", "Final"],
        [8, 24, 34, 34, 10, 8, 8, 8, 12, 10, 8, 9, 7])
